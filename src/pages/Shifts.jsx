@@ -476,9 +476,14 @@ export default function Shifts() {
             </svg>
           </button>
           
-          <h2 className="text-2xl font-black text-slate-900 dark:text-white uppercase tracking-wide">
-            {monthNames[currentMonth]} {currentYear}
-          </h2>
+          <div className="flex flex-col items-center">
+            <h2 className="text-2xl font-black text-slate-900 dark:text-white uppercase tracking-wide">
+              {monthNames[currentMonth]} {currentYear}
+            </h2>
+            <span className="mt-1 px-3 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-xs font-black uppercase tracking-widest">
+              {filteredShifts.length} {filteredShifts.length === 1 ? 'plantão' : 'plantões'}
+            </span>
+          </div>
           
           <div className="flex gap-2 items-center">
             <div className="flex gap-1 bg-slate-100 dark:bg-slate-700 p-1 rounded-xl">
