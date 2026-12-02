@@ -17,7 +17,7 @@ import { dataHoje } from '@/lib/shiftConflicts';
 import DeleteConfirmation from '@/components/common/DeleteConfirmation';
 import Toast from '@/components/common/Toast';
 import { normalizarHospital } from '@/lib/shiftFilters';
-import { equivalenteDozeHoras, formatarHoras } from '@/lib/shiftHours';
+import { equivalenteDozeHoras, formatarHoras, detalharHoras } from '@/lib/shiftHours';
 import { MEDICO_PADRAO } from '@/lib/defaultDoctor';
 import useCalendarSync from '@/lib/useCalendarSync';
 
@@ -310,6 +310,10 @@ export default function Shifts() {
 
   const resumoHoras = useMemo(() => equivalenteDozeHoras(filteredShifts), [filteredShifts]);
 
+  const contaHoras = useMemo(() => detalharHoras(filteredShifts)
+    .map(item => `${item.quantidade}× ${item.period} = ${formatarHoras(item.quantidade * item.horasUnitarias)}h`)
+    .join(' + '), [filteredShifts]);
+
   const calendarDays = useMemo(() => {
     const firstDay = new Date(currentYear, currentMonth, 1);
     const dayOfWeek = firstDay.getDay();
@@ -489,6 +493,11 @@ export default function Shifts() {
                 ({formatarHoras(resumoHoras.horas)}h)
               </span>
             </span>
+            {contaHoras && (
+              <span className="mt-1 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                {contaHoras} → {formatarHoras(resumoHoras.horas)}h ÷ 12
+              </span>
+            )}
           </div>
           
           <div className="flex gap-2 items-center">

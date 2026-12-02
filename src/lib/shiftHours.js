@@ -16,3 +16,16 @@ export const equivalenteDozeHoras = (shifts = []) => {
 
 export const formatarHoras = (valor) =>
   Number.isInteger(valor) ? String(valor) : valor.toFixed(2).replace(/0+$/, '').replace(/\.$/, '').replace('.', ',');
+
+// Resumo por período: "3× 6h + 10× 12h = 138h"
+export const detalharHoras = (shifts = []) => {
+  const porPeriodo = new Map();
+  shifts.forEach((shift) => {
+    const period = String(shift.period || '12h');
+    const horas = horasDoPlantao(period);
+    const atual = porPeriodo.get(period) || { period, horasUnitarias: horas, quantidade: 0 };
+    atual.quantidade += 1;
+    porPeriodo.set(period, atual);
+  });
+  return [...porPeriodo.values()].sort((a, b) => a.horasUnitarias - b.horasUnitarias);
+};
