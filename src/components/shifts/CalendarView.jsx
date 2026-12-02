@@ -22,7 +22,8 @@ export default function CalendarView({
   onDeleteSurgery,
   onUpdateSurgeryDate,
   onViewSurgery,
-  isViewer = false
+  isViewer = false,
+  modoAgenda = 'mes'
 }) {
   const todayStr = dataHoje();
   const [draggedShift, setDraggedShift] = useState(null);
@@ -67,7 +68,7 @@ export default function CalendarView({
 
   return (
     <div>
-      <div className="lg:hidden">
+      {modoAgenda === 'lista' ? (
         <AgendaMovel
           calendarDays={calendarDays}
           surgeriesByDate={surgeriesByDate}
@@ -78,9 +79,8 @@ export default function CalendarView({
           onViewSurgery={onViewSurgery}
           isViewer={isViewer}
         />
-      </div>
-
-      <div className="hidden lg:block bg-white dark:bg-slate-800 rounded-3xl shadow-xl dark:shadow-slate-900/30 overflow-x-auto border border-slate-200 dark:border-slate-700">
+      ) : (
+      <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-xl dark:shadow-slate-900/30 overflow-x-auto border border-slate-200 dark:border-slate-700">
         <div className="grid grid-cols-7 min-w-[820px] bg-slate-100 dark:bg-slate-700 border-b border-slate-200 dark:border-slate-600">
           {weekDays.map(day => (
             <div key={day} className="p-2 sm:p-4 text-center">
@@ -180,6 +180,7 @@ export default function CalendarView({
           })}
         </div>
       </div>
+      )}
     </div>
   );
 }

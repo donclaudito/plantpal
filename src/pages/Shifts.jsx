@@ -46,6 +46,7 @@ export default function Shifts() {
   const [editingShift, setEditingShift] = useState(null);
   const [viewSurgery, setViewSurgery] = useState(null);
   const [isImportOpen, setIsImportOpen] = useState(false);
+  const [modoAgenda, setModoAgenda] = useState(() => (typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'mes' : 'lista'));
 
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -479,7 +480,25 @@ export default function Shifts() {
             {monthNames[currentMonth]} {currentYear}
           </h2>
           
-          <div className="flex gap-2">
+          <div className="flex gap-2 items-center">
+            <div className="flex gap-1 bg-slate-100 dark:bg-slate-700 p-1 rounded-xl">
+              {[
+                { valor: 'mes', rotulo: 'Mês completo' },
+                { valor: 'lista', rotulo: 'Lista' },
+              ].map(opcao => (
+                <button
+                  key={opcao.valor}
+                  onClick={() => setModoAgenda(opcao.valor)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-widest transition-colors ${
+                    modoAgenda === opcao.valor
+                      ? 'bg-blue-600 text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600'
+                  }`}
+                >
+                  {opcao.rotulo}
+                </button>
+              ))}
+            </div>
             <button
               onClick={handleToday}
               className="px-4 py-2 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 rounded-xl font-bold text-sm hover:bg-blue-200 dark:hover:bg-blue-900/50 transition-colors"
@@ -642,6 +661,7 @@ export default function Shifts() {
         onUpdateSurgeryDate={handleUpdateSurgeryDate}
         onViewSurgery={setViewSurgery}
         isViewer={isViewer}
+        modoAgenda={modoAgenda}
       />
       </div>
 
