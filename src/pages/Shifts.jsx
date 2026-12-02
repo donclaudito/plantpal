@@ -17,6 +17,7 @@ import { dataHoje } from '@/lib/shiftConflicts';
 import DeleteConfirmation from '@/components/common/DeleteConfirmation';
 import Toast from '@/components/common/Toast';
 import { normalizarHospital } from '@/lib/shiftFilters';
+import { equivalenteDozeHoras, formatarHoras } from '@/lib/shiftHours';
 import { MEDICO_PADRAO } from '@/lib/defaultDoctor';
 import useCalendarSync from '@/lib/useCalendarSync';
 
@@ -307,6 +308,8 @@ export default function Shifts() {
     }).sort((a, b) => b.date.localeCompare(a.date));
   }, [shifts, currentMonth, currentYear, filterDoctor, filterSpecialty, filterWeek, filterHospital, filterDuracao]);
 
+  const resumoHoras = useMemo(() => equivalenteDozeHoras(filteredShifts), [filteredShifts]);
+
   const calendarDays = useMemo(() => {
     const firstDay = new Date(currentYear, currentMonth, 1);
     const dayOfWeek = firstDay.getDay();
@@ -481,7 +484,10 @@ export default function Shifts() {
               {monthNames[currentMonth]} {currentYear}
             </h2>
             <span className="mt-1 px-3 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-xs font-black uppercase tracking-widest">
-              {filteredShifts.length} {filteredShifts.length === 1 ? 'plantão' : 'plantões'}
+              {formatarHoras(resumoHoras.equivalente)} plantões de 12h
+              <span className="ml-1 font-bold normal-case tracking-normal text-blue-600/80 dark:text-blue-300/80">
+                ({formatarHoras(resumoHoras.horas)}h)
+              </span>
             </span>
           </div>
           
