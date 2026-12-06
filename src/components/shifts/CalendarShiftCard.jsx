@@ -19,6 +19,12 @@ const getShiftTypeColor = (shiftType) => {
   if (type.includes('24')) {
     return { bg: 'bg-rose-200 dark:bg-rose-700/40', border: 'border-rose-500 dark:border-rose-400' };
   }
+  if (type.includes('CONSULTA')) {
+    return { bg: 'bg-emerald-200 dark:bg-emerald-700/40', border: 'border-emerald-500 dark:border-emerald-400' };
+  }
+  if (type.includes('CIRURGIA')) {
+    return { bg: 'bg-amber-200 dark:bg-amber-600/40', border: 'border-amber-500 dark:border-amber-400' };
+  }
   return { bg: 'bg-slate-200 dark:bg-slate-600/40', border: 'border-slate-400 dark:border-slate-500' };
 };
 

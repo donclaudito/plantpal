@@ -16,7 +16,7 @@ import CirurgiasDoDia from '@/components/shifts/CirurgiasDoDia';
 import { dataHoje } from '@/lib/shiftConflicts';
 import DeleteConfirmation from '@/components/common/DeleteConfirmation';
 import Toast from '@/components/common/Toast';
-import { normalizarHospital } from '@/lib/shiftFilters';
+import { normalizarHospital, normalizarNome } from '@/lib/shiftFilters';
 import { equivalenteDozeHoras, formatarHoras, detalharHoras } from '@/lib/shiftHours';
 import { proximoPlantao, ordemDoTurno } from '@/lib/proximoPlantao';
 import { MEDICO_PADRAO } from '@/lib/defaultDoctor';
@@ -39,6 +39,7 @@ export default function Shifts() {
   const [filterWeek, setFilterWeek] = useState('TODAS');
   const [filterHospital, setFilterHospital] = useState('TODOS');
   const [filterDuracao, setFilterDuracao] = useState('TODAS');
+  const [filterTipo, setFilterTipo] = useState('TODOS');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState(null);
   const [message, setMessage] = useState(null);
@@ -305,9 +306,16 @@ export default function Shifts() {
       const duracao = (s.period || '12h').trim().toLowerCase();
       const matchDuracao = filterDuracao === 'TODAS' || duracao === filterDuracao;
 
-      return matchMonth && matchDoctor && matchSpecialty && matchWeek && matchHospital && matchDuracao;
+      const matchTipo = filterTipo === 'TODOS' || normalizarNome(s.shift_type) === normalizarNome(filterTipo);
+
+      return matchMonth && matchDoctor && matchSpecialty && matchWeek && matchHospital && matchDuracao && matchTipo;
     }).sort((a, b) => b.date.localeCompare(a.date));
-  }, [shifts, currentMonth, currentYear, filterDoctor, filterSpecialty, filterWeek, filterHospital, filterDuracao]);
+  }, [shifts, currentMonth, currentYear, filterDoctor, filterSpecialty, filterWeek, filterHospital, filterDuracao, filterTipo]);
+
+  const tiposDePlantao = useMemo(() => {
+    const tipos = new Set(shifts.map(s => (s.shift_type || '').trim()).filter(Boolean));
+    return Array.from(tipos).sort((a, b) => a.localeCompare(b, 'pt'));
+  }, [shifts]);
 
   const resumoHoras = useMemo(() => equivalenteDozeHoras(filteredShifts), [filteredShifts]);
 
@@ -642,6 +650,18 @@ export default function Shifts() {
             >
               <option value="TODAS">TODAS ESPECIALIDADES</option>
               {specialties.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </div>
+
+          <div className="flex gap-2 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 w-fit">
+            <div className="p-2 text-slate-400 dark:text-slate-500"><Filter size={16}/></div>
+            <select
+              value={filterTipo}
+              onChange={e => setFilterTipo(e.target.value)}
+              className="bg-transparent text-xs font-black uppercase tracking-widest border-none focus:ring-0 cursor-pointer text-slate-600 dark:text-slate-300 pr-8"
+            >
+              <option value="TODOS">TODOS OS TIPOS</option>
+              {tiposDePlantao.map(tipo => <option key={tipo} value={tipo}>{tipo}</option>)}
             </select>
           </div>
         </div>

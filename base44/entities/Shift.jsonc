@@ -30,14 +30,20 @@
         "DIURNO TARDE",
         "Diurno",
         "Noturno",
-        "24h"
+        "24h",
+        "PARCIAL",
+        "CONSULTAS",
+        "CIRURGIA"
       ],
       "enumColors": [
         "blue",
         "purple",
         "yellow",
         "gray",
-        "pink"
+        "pink",
+        "yellow",
+        "green",
+        "purple"
       ],
       "description": "Tipo de plant\u00e3o"
     },
