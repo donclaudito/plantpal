@@ -129,6 +129,59 @@ const listar = async (base44, entidade, filtro, limite = 500) => {
   return Array.isArray(resultado) ? resultado : resultado.items || [];
 };
 
+// Executa tarefas independentes em paralelo, com limite de chamadas simultâneas
+const emParalelo = async (itens, limite, tarefa) => {
+  const resultados = new Array(itens.length);
+  let proximo = 0;
+  const trabalhadores = Array.from({ length: Math.min(limite, itens.length) }, async () => {
+    while (proximo < itens.length) {
+      const posicao = proximo++;
+      resultados[posicao] = await tarefa(itens[posicao]);
+    }
+  });
+  await Promise.all(trabalhadores);
+  return resultados;
+};
+
+// Sincronizações simultâneas podem já ter apagado o vínculo: não é um erro
+const ignorarAusente = async (acao) => {
+  try {
+    return await acao();
+  } catch (erro) {
+    if (String(erro?.message || '').includes('not found')) return null;
+    throw erro;
+  }
+};
+
+const somar = (alvo, feito) => {
+  if (!feito) return alvo;
+  alvo.created += feito.created || 0;
+  alvo.updated += feito.updated || 0;
+  alvo.removed += feito.removed || 0;
+  alvo.pulled += feito.pulled || 0;
+  return alvo;
+};
+
+const RECUPERAVEIS = [403, 429, 500, 502, 503];
+
+// O Google limita pedidos seguidos: repete com uma pequena pausa
+const fetchGoogle = async (url, opcoes, tentativas = 4) => {
+  let ultima = null;
+  for (let tentativa = 1; tentativa <= tentativas; tentativa += 1) {
+    const resposta = await fetch(url, opcoes);
+    if (resposta.ok || !RECUPERAVEIS.includes(resposta.status)) return resposta;
+    ultima = resposta;
+    await new Promise((resolver) => setTimeout(resolver, 500 * tentativa));
+  }
+  return ultima;
+};
+
+const erroDoGoogle = async (resposta) => {
+  const corpo = await resposta.text().catch(() => '');
+  const motivo = /"message"\s*:\s*"([^"]+)"/.exec(corpo)?.[1];
+  return new Error(`Google Calendar respondeu ${resposta.status}${motivo ? `: ${motivo}` : ''}`);
+};
+
 const salvarEvento = async (accessToken, eventoId, corpo) => {
   const headers = {
     Authorization: `Bearer ${accessToken}`,
@@ -136,7 +189,7 @@ const salvarEvento = async (accessToken, eventoId, corpo) => {
   };
 
   if (eventoId) {
-    const resposta = await fetch(`${API}/${eventoId}`, {
+    const resposta = await fetchGoogle(`${API}/${eventoId}`, {
       method: 'PATCH',
       headers,
       body: JSON.stringify(corpo),
@@ -146,49 +199,77 @@ const salvarEvento = async (accessToken, eventoId, corpo) => {
       return { id: dados.id, criado: false };
     }
     if (resposta.status !== 404 && resposta.status !== 410) {
-      throw new Error(`Google Calendar respondeu ${resposta.status}`);
+      throw await erroDoGoogle(resposta);
     }
   }
 
-  const resposta = await fetch(API, {
+  const resposta = await fetchGoogle(API, {
     method: 'POST',
     headers,
     body: JSON.stringify(corpo),
   });
-  if (!resposta.ok) throw new Error(`Google Calendar respondeu ${resposta.status}`);
+  if (!resposta.ok) throw await erroDoGoogle(resposta);
   const dados = await resposta.json();
   return { id: dados.id, criado: true };
 };
 
 const removerEvento = async (accessToken, eventoId) => {
   if (!eventoId) return;
-  await fetch(`${API}/${eventoId}`, {
+  await fetchGoogle(`${API}/${eventoId}`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${accessToken}` },
   }).catch(() => null);
 };
 
-// Lê do Google os eventos já ligados ao app, em lotes, para trazer alterações de data
+// Lê do Google os eventos já ligados ao app. Uma única listagem do período
+// substitui um pedido por evento (era a parte mais lenta da sincronização).
 const buscarEventos = async (accessToken, ids) => {
   const cache = new Map();
   const unicos = [...new Set(ids.filter(Boolean))];
+  if (!unicos.length) return cache;
 
-  for (let i = 0; i < unicos.length; i += 8) {
-    const lote = unicos.slice(i, i + 8);
-    await Promise.all(
-      lote.map(async (id) => {
-        const resposta = await fetch(`${API}/${encodeURIComponent(id)}`, {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-        if (resposta.status === 404 || resposta.status === 410) {
-          cache.set(id, null);
-          return;
-        }
-        if (!resposta.ok) throw new Error(`Google Calendar respondeu ${resposta.status}`);
-        cache.set(id, await resposta.json());
-      })
-    );
-  }
+  const procurados = new Set(unicos);
+  const encontrados = new Set();
+  let pageToken = null;
+
+  do {
+    const params = new URLSearchParams({
+      timeMin: `${dataNoFuso(-90)}T00:00:00-03:00`,
+      timeMax: `${dataNoFuso(300)}T23:59:59-03:00`,
+      maxResults: '2500',
+      singleEvents: 'true',
+      showDeleted: 'true',
+      fields: 'items(id,status,start),nextPageToken',
+    });
+    if (pageToken) params.set('pageToken', pageToken);
+
+    const resposta = await fetchGoogle(`${API}?${params.toString()}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!resposta.ok) throw await erroDoGoogle(resposta);
+
+    const dados = await resposta.json();
+    for (const evento of dados.items || []) {
+      if (!procurados.has(evento.id)) continue;
+      cache.set(evento.id, evento.status === 'cancelled' ? null : evento);
+      encontrados.add(evento.id);
+    }
+    pageToken = dados.nextPageToken || null;
+  } while (pageToken);
+
+  // Eventos que a listagem não devolveu: confirma um a um para não os dar como apagados
+  const faltantes = unicos.filter((id) => !encontrados.has(id));
+  await emParalelo(faltantes, 6, async (id) => {
+    const resposta = await fetchGoogle(`${API}/${encodeURIComponent(id)}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (resposta.status === 404 || resposta.status === 410) {
+      cache.set(id, null);
+      return;
+    }
+    if (!resposta.ok) throw await erroDoGoogle(resposta);
+    cache.set(id, await resposta.json());
+  });
 
   return cache;
 };
@@ -253,7 +334,7 @@ export default async function (req) {
       );
       for (const extra of extras) {
         await removerEvento(accessToken, extra.google_event_id);
-        await base44.asServiceRole.entities.CalendarSync.delete(extra.id);
+        await ignorarAusente(() => base44.asServiceRole.entities.CalendarSync.delete(extra.id));
       }
       mapa.set(chave, manter);
     }
@@ -277,12 +358,14 @@ export default async function (req) {
           // Já está exatamente assim no Google: não reenvia
           return;
         }
-        await base44.asServiceRole.entities.CalendarSync.update(vinculo.id, {
-          google_event_id: eventoId,
-          event_date: data,
-          record_updated: marca || null,
-          removido_no_google: false,
-        });
+        await ignorarAusente(() =>
+          base44.asServiceRole.entities.CalendarSync.update(vinculo.id, {
+            google_event_id: eventoId,
+            event_date: data,
+            record_updated: marca || null,
+            removido_no_google: false,
+          })
+        );
         mapa.set(chave, {
           ...vinculo,
           google_event_id: eventoId,
@@ -306,8 +389,8 @@ export default async function (req) {
     const contadoresPlantoes = { created: 0, updated: 0, removed: 0, pulled: 0 };
     const contadoresCirurgias = { created: 0, updated: 0, removed: 0, pulled: 0 };
 
-    for (const shift of shifts) {
-      if (!shift.date) continue;
+    const sincronizarPlantao = async (shift) => {
+      const feito = { created: 0, updated: 0, removed: 0, pulled: 0 };
       const chave = `Shift:${shift.id}`;
       const vinculo = mapa.get(chave);
       // A versão garante que eventos antigos com horário errado sejam reenviados
@@ -316,18 +399,18 @@ export default async function (req) {
       if (shift.status === 'Cancelado') {
         if (vinculo) {
           await removerEvento(accessToken, vinculo.google_event_id);
-          await base44.asServiceRole.entities.CalendarSync.delete(vinculo.id);
+          await ignorarAusente(() => base44.asServiceRole.entities.CalendarSync.delete(vinculo.id));
           mapa.delete(chave);
-          contadoresPlantoes.removed += 1;
+          feito.removed += 1;
         }
-        continue;
+        return feito;
       }
 
       if (!vinculo) {
         const criado = await salvarEvento(accessToken, null, eventoDoPlantao(shift));
         await gravarVinculo('Shift', shift.id, criado.id, shift.date, marca);
-        contadoresPlantoes.created += 1;
-        continue;
+        feito.created += 1;
+        return feito;
       }
 
       const eventoGoogle = vinculo.google_event_id ? eventos.get(vinculo.google_event_id) : undefined;
@@ -337,10 +420,10 @@ export default async function (req) {
       if (apagadoNoGoogle) {
         // Evento apagado no celular: o plantão passa a cancelado no app
         await base44.asServiceRole.entities.Shift.update(shift.id, { status: 'Cancelado' });
-        await base44.asServiceRole.entities.CalendarSync.delete(vinculo.id);
+        await ignorarAusente(() => base44.asServiceRole.entities.CalendarSync.delete(vinculo.id));
         mapa.delete(chave);
-        contadoresPlantoes.pulled += 1;
-        continue;
+        feito.pulled += 1;
+        return feito;
       }
 
       const dataGoogle = dataDoEvento(eventoGoogle);
@@ -350,37 +433,44 @@ export default async function (req) {
       if (mudouNoGoogle && !mudouNoApp) {
         // Data alterada no Google Calendar e o app não mudou: traz para o app
         await base44.asServiceRole.entities.Shift.update(shift.id, { date: dataGoogle });
-        shift.date = dataGoogle;
         await base44.asServiceRole.entities.CalendarSync.update(vinculo.id, {
           event_date: dataGoogle,
           alterado_no_google: true,
         });
         mapa.set(chave, { ...vinculo, event_date: dataGoogle });
-        contadoresPlantoes.pulled += 1;
-        continue;
+        feito.pulled += 1;
+        return feito;
       }
 
       if (vinculo.record_updated && vinculo.record_updated === marca) {
         // Sem alterações desde a última sincronização: nada a reenviar
-        continue;
+        return feito;
       }
 
       const evento = await salvarEvento(accessToken, vinculo.google_event_id, eventoDoPlantao(shift));
       await gravarVinculo('Shift', shift.id, evento.id, shift.date, marca);
-      if (evento.criado) contadoresPlantoes.created += 1;
-      else contadoresPlantoes.updated += 1;
-    }
+      if (evento.criado) feito.created += 1;
+      else feito.updated += 1;
+      return feito;
+    };
 
-    for (const cirurgia of cirurgias) {
-      if (!cirurgia.data) continue;
+    const resultadosPlantoes = await emParalelo(
+      shifts.filter((shift) => shift.date),
+      4,
+      sincronizarPlantao
+    );
+    for (const feito of resultadosPlantoes) somar(contadoresPlantoes, feito);
+
+    const sincronizarCirurgia = async (cirurgia) => {
+      const feito = { created: 0, updated: 0, removed: 0, pulled: 0 };
       const chave = `Procedimento:${cirurgia.id}`;
       const vinculo = mapa.get(chave);
 
       if (!vinculo) {
         const criado = await salvarEvento(accessToken, null, eventoDaCirurgia(cirurgia));
         await gravarVinculo('Procedimento', cirurgia.id, criado.id, cirurgia.data, cirurgia.updated_date);
-        contadoresCirurgias.created += 1;
-        continue;
+        feito.created += 1;
+        return feito;
       }
 
       const editadoNoApp = new Date(cirurgia.updated_date || 0) > new Date(vinculo.updated_date || 0);
@@ -396,13 +486,13 @@ export default async function (req) {
             google_event_id: '',
           });
           mapa.set(chave, { ...vinculo, removido_no_google: true, google_event_id: '' });
-          contadoresCirurgias.pulled += 1;
+          feito.pulled += 1;
         }
-        continue;
+        return feito;
       }
 
       // Cirurgia já removida do Google e sem edição no app: mantém fora da agenda
-      if (vinculo.removido_no_google && !editadoNoApp) continue;
+      if (vinculo.removido_no_google && !editadoNoApp) return feito;
 
       const dataGoogle = apagadoNoGoogle ? null : dataDoEvento(eventoGoogle);
       const mudouNoApp = cirurgia.data !== vinculo.event_date;
@@ -410,19 +500,18 @@ export default async function (req) {
 
       if (mudouNoGoogle && !mudouNoApp) {
         await base44.asServiceRole.entities.Procedimento.update(cirurgia.id, { data: dataGoogle });
-        cirurgia.data = dataGoogle;
         await base44.asServiceRole.entities.CalendarSync.update(vinculo.id, {
           event_date: dataGoogle,
           alterado_no_google: true,
         });
         mapa.set(chave, { ...vinculo, event_date: dataGoogle });
-        contadoresCirurgias.pulled += 1;
-        continue;
+        feito.pulled += 1;
+        return feito;
       }
 
       if (!apagadoNoGoogle && vinculo.record_updated && vinculo.record_updated === cirurgia.updated_date) {
         // Sem alterações desde a última sincronização: nada a reenviar
-        continue;
+        return feito;
       }
 
       const evento = await salvarEvento(
@@ -431,24 +520,35 @@ export default async function (req) {
         eventoDaCirurgia(cirurgia)
       );
       await gravarVinculo('Procedimento', cirurgia.id, evento.id, cirurgia.data, cirurgia.updated_date);
-      if (evento.criado) contadoresCirurgias.created += 1;
-      else contadoresCirurgias.updated += 1;
-    }
+      if (evento.criado) feito.created += 1;
+      else feito.updated += 1;
+      return feito;
+    };
+
+    const resultadosCirurgias = await emParalelo(
+      cirurgias.filter((cirurgia) => cirurgia.data),
+      4,
+      sincronizarCirurgia
+    );
+    for (const feito of resultadosCirurgias) somar(contadoresCirurgias, feito);
 
     const ativos = new Set([
       ...shifts.map((shift) => `Shift:${shift.id}`),
       ...cirurgias.map((cirurgia) => `Procedimento:${cirurgia.id}`),
     ]);
 
-    for (const vinculo of mapa.values()) {
+    const obsoletos = [...mapa.values()].filter((vinculo) => {
       const data = vinculo.event_date || '';
-      if (data < inicio || data > fim) continue;
-      if (ativos.has(`${vinculo.record_type}:${vinculo.record_id}`)) continue;
+      if (data < inicio || data > fim) return false;
+      return !ativos.has(`${vinculo.record_type}:${vinculo.record_id}`);
+    });
+
+    await emParalelo(obsoletos, 4, async (vinculo) => {
       await removerEvento(accessToken, vinculo.google_event_id);
-      await base44.asServiceRole.entities.CalendarSync.delete(vinculo.id);
+      await ignorarAusente(() => base44.asServiceRole.entities.CalendarSync.delete(vinculo.id));
       if (vinculo.record_type === 'Shift') contadoresPlantoes.removed += 1;
       else contadoresCirurgias.removed += 1;
-    }
+    });
 
     return Response.json({
       connected: true,
