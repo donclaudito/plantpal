@@ -28,13 +28,7 @@ const naturalizar = (texto) =>
       .replace(/\b(\d{1,2})h\b/g, '$1 horas')
   );
 
-const textoDaLinha = (linha) =>
-  [...linha.children]
-    .map((celula) => encurtar(celula.textContent || ''))
-    .filter(Boolean)
-    .join(', ');
-
-// Converte a resposta (HTML ou markdown) em texto simples, com as tabelas lidas linha a linha
+// Converte a resposta (HTML ou markdown) em texto simples, ignorando o conteúdo das tabelas
 export const textoParaFala = (conteudo = '') => {
   const bruto = String(conteudo || '');
   if (!bruto.trim()) return '';
@@ -59,13 +53,8 @@ export const textoParaFala = (conteudo = '') => {
 
     const tag = no.tagName.toLowerCase();
 
-    if (tag === 'table') {
-      const linhas = [...no.querySelectorAll('tr')]
-        .map(textoDaLinha)
-        .filter(Boolean);
-      if (linhas.length) partes.push(...linhas.map((linha) => `${linha}. `));
-      return;
-    }
+    // Tabelas não são lidas em voz alta: fica só o texto que as acompanha
+    if (tag === 'table') return;
 
     if (['p', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'div', 'ul', 'ol', 'blockquote'].includes(tag)) {
       partes.push(...quebra);
