@@ -80,13 +80,6 @@ const escolherVoz = () => {
   return [...lista].sort((a, b) => pontuarVoz(b) - pontuarVoz(a))[0];
 };
 
-// Fala frase a frase, com um respiro curto entre elas (prosódia mais natural)
-const dividirEmFrases = (texto) =>
-  (texto.match(/[^.!?]+[.!?]*/g) || [texto])
-    .map((frase) => frase.trim())
-    .filter(Boolean)
-    .slice(0, 4);
-
 // A voz fala apenas o resumo principal: as duas primeiras frases
 const limitarResumo = (texto) => {
   const frases = texto.split('. ').filter((frase) => frase.trim());
@@ -198,38 +191,23 @@ export default function useVoz() {
     setFalando(false);
   };
 
+  // Uma única locução: ritmo, tom e volume constantes do início ao fim (sem ir a descer)
   const falar = (conteudo) => {
     const texto = textoParaFala(conteudo);
     if (!suportaFalaApi || !texto) return;
     window.speechSynthesis.cancel();
-    const marcador = (falaAtualRef.current += 1);
+    falaAtualRef.current += 1;
     const voz = escolherVoz();
-    const frases = dividirEmFrases(texto);
+    const fala = new SpeechSynthesisUtterance(texto);
+    fala.lang = 'pt-BR';
+    fala.rate = 0.9;
+    fala.pitch = 1;
+    fala.volume = 1;
+    if (voz) fala.voice = voz;
+    fala.onend = () => setFalando(false);
+    fala.onerror = () => setFalando(false);
     setFalando(true);
-
-    const falarFrase = (indice) => {
-      if (falaAtualRef.current !== marcador) return;
-      if (indice >= frases.length) {
-        setFalando(false);
-        return;
-      }
-      const fala = new SpeechSynthesisUtterance(frases[indice]);
-      fala.lang = 'pt-BR';
-      fala.rate = 0.88;
-      fala.pitch = 1.02;
-      fala.volume = 1;
-      if (voz) fala.voice = voz;
-      fala.onend = () => {
-        if (falaAtualRef.current !== marcador) return;
-        setTimeout(() => falarFrase(indice + 1), 280);
-      };
-      fala.onerror = () => {
-        if (falaAtualRef.current === marcador) setFalando(false);
-      };
-      window.speechSynthesis.speak(fala);
-    };
-
-    falarFrase(0);
+    window.speechSynthesis.speak(fala);
   };
 
   // As vozes do browser chegam de forma assíncrona; força o carregamento da lista
