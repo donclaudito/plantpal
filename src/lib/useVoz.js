@@ -43,6 +43,10 @@ const naturalizar = (texto) =>
         `${inteiro.replace(/\./g, '')} reais${centavos === '00' ? '' : ` e ${centavos}`}`
       )
       .replace(/\b(\d{1,2})h\b/g, (m, horas) => `${horas} ${horas === '1' ? 'hora' : 'horas'}`)
+      .replace(/(\d)\s*%/g, '$1 por cento')
+      .replace(/\bn[ºo°]\.?\s*/gi, 'número ')
+      .replace(/\bDr\.?\s/gi, 'doutor ')
+      .replace(/\bDra\.?\s/gi, 'doutora ')
       .replace(/[—–]/g, ', ')
       .replace(/\s*\/\s*/g, ' e ')
       .replace(/[()[\]{}]/g, ' ')
@@ -51,8 +55,20 @@ const naturalizar = (texto) =>
       .replace(/\s+([,.])/g, '$1')
   );
 
-// Vozes portuguesas que soam mais naturais e suaves
-const VOZES_SUAVES = /(natural|neural|google|luciana|francisca|fernanda|helena|luana|thalita|camila|joana|maria|vitoria|vitória)/i;
+// Vozes portuguesas que soam mais naturais e suaves, por ordem de preferência
+const VOZES_PREFERIDAS = [
+  'natural', 'neural', 'google', 'luciana', 'francisca', 'fernanda',
+  'helena', 'luana', 'thalita', 'camila', 'joana', 'maria', 'vitoria', 'vitória',
+];
+
+const pontuarVoz = (voz) => {
+  const nome = `${voz.name || ''} ${voz.voiceURI || ''}`.toLowerCase();
+  let pontos = /pt[-_]br/i.test(voz.lang || '') ? 5 : 0;
+  VOZES_PREFERIDAS.forEach((chave, indice) => {
+    if (nome.includes(chave)) pontos += VOZES_PREFERIDAS.length - indice;
+  });
+  return pontos;
+};
 
 const escolherVoz = () => {
   if (!suportaFalaApi) return null;
@@ -61,8 +77,15 @@ const escolherVoz = () => {
   if (!portuguesas.length) return null;
   const brasileiras = portuguesas.filter((voz) => /pt[-_]br/i.test(voz.lang));
   const lista = brasileiras.length ? brasileiras : portuguesas;
-  return lista.find((voz) => VOZES_SUAVES.test(voz.name)) || lista[0];
+  return [...lista].sort((a, b) => pontuarVoz(b) - pontuarVoz(a))[0];
 };
+
+// Fala frase a frase, com um respiro curto entre elas (prosódia mais natural)
+const dividirEmFrases = (texto) =>
+  (texto.match(/[^.!?]+[.!?]*/g) || [texto])
+    .map((frase) => frase.trim())
+    .filter(Boolean)
+    .slice(0, 4);
 
 // A voz fala apenas o resumo principal: as duas primeiras frases
 const limitarResumo = (texto) => {
@@ -120,6 +143,7 @@ export default function useVoz() {
   const [falando, setFalando] = useState(false);
   const reconhecimentoRef = useRef(null);
   const aoTranscreverRef = useRef(null);
+  const falaAtualRef = useRef(0);
 
   const suportaEscuta = !!ReconhecimentoApi;
   const suportaFala = suportaFalaApi;
@@ -169,6 +193,7 @@ export default function useVoz() {
 
   const pararFala = () => {
     if (!suportaFalaApi) return;
+    falaAtualRef.current += 1;
     window.speechSynthesis.cancel();
     setFalando(false);
   };
@@ -177,17 +202,34 @@ export default function useVoz() {
     const texto = textoParaFala(conteudo);
     if (!suportaFalaApi || !texto) return;
     window.speechSynthesis.cancel();
-    const fala = new SpeechSynthesisUtterance(texto);
-    fala.lang = 'pt-BR';
-    fala.rate = 0.92;
-    fala.pitch = 1;
-    fala.volume = 1;
+    const marcador = (falaAtualRef.current += 1);
     const voz = escolherVoz();
-    if (voz) fala.voice = voz;
-    fala.onend = () => setFalando(false);
-    fala.onerror = () => setFalando(false);
+    const frases = dividirEmFrases(texto);
     setFalando(true);
-    window.speechSynthesis.speak(fala);
+
+    const falarFrase = (indice) => {
+      if (falaAtualRef.current !== marcador) return;
+      if (indice >= frases.length) {
+        setFalando(false);
+        return;
+      }
+      const fala = new SpeechSynthesisUtterance(frases[indice]);
+      fala.lang = 'pt-BR';
+      fala.rate = 0.88;
+      fala.pitch = 1.02;
+      fala.volume = 1;
+      if (voz) fala.voice = voz;
+      fala.onend = () => {
+        if (falaAtualRef.current !== marcador) return;
+        setTimeout(() => falarFrase(indice + 1), 280);
+      };
+      fala.onerror = () => {
+        if (falaAtualRef.current === marcador) setFalando(false);
+      };
+      window.speechSynthesis.speak(fala);
+    };
+
+    falarFrase(0);
   };
 
   // As vozes do browser chegam de forma assíncrona; força o carregamento da lista
