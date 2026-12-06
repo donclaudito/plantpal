@@ -12,10 +12,16 @@ export default function WhatsAppTeste() {
     try {
       const { data } = await base44.functions.invoke('alertarPlantoes24h', { teste: true });
       const whatsapp = data?.whatsapp;
+      const motivo = whatsapp?.motivo || 'O WhatsApp não confirmou o envio.';
       setEstado(
         whatsapp?.success
           ? { ok: true, texto: 'Teste enviado para o seu WhatsApp.' }
-          : { ok: false, texto: whatsapp?.motivo || 'O WhatsApp não confirmou o envio.' }
+          : {
+              ok: false,
+              texto: motivo === 'WhatsApp ainda não configurado'
+                ? 'Falta configurar o WhatsApp em Segredos, no painel do app.'
+                : motivo,
+            }
       );
     } catch (error) {
       setEstado({ ok: false, texto: error.message });
