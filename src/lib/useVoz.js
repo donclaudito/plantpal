@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import extrairTextoFalado from '@/lib/extrairTextoFalado';
 
 const ReconhecimentoApi =
   typeof window !== 'undefined'
@@ -14,22 +15,6 @@ const MESES = [
 
 const encurtar = (texto) => texto.replace(/\s+/g, ' ').trim();
 
-// Alguns conteúdos chegam com o HTML escapado (&lt;table&gt;...)
-const decodificar = (texto) =>
-  texto
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&');
-
-// Linhas de tabela (markdown ou texto colado) são descartadas por inteiro
-const semLinhasDeTabela = (texto) =>
-  texto
-    .split(/\r?\n/)
-    .filter((linha) => (linha.match(/\|/g) || []).length < 2)
-    .join(' ');
 
 // Deixa datas, valores e períodos audíveis, trocando símbolos por pausas naturais
 const naturalizar = (texto) =>
@@ -85,49 +70,9 @@ const escolherVoz = () => {
   return [...lista].sort((a, b) => pontuarVoz(b) - pontuarVoz(a))[0];
 };
 
-// Converte a resposta (HTML ou markdown) em texto simples, ignorando tabelas e detalhes
-export const textoParaFala = (conteudo = '') => {
-  const bruto = decodificar(String(conteudo || ''));
-  if (!bruto.trim()) return '';
-
-  const semMarkdown = bruto.replace(/[*_`#>]/g, ' ');
-
-  if (!/<[a-z][\s\S]*>/i.test(semMarkdown) || typeof DOMParser === 'undefined') {
-    return naturalizar(semLinhasDeTabela(semMarkdown).replace(/\|/g, ' '));
-  }
-
-  const documento = new DOMParser().parseFromString(semMarkdown, 'text/html');
-  const partes = [];
-  const quebra = ['. '];
-
-  const visitar = (no) => {
-    if (no.nodeType === 3) {
-      const texto = semLinhasDeTabela(no.textContent || '').replace(/\|/g, ' ');
-      if (encurtar(texto)) partes.push(texto);
-      return;
-    }
-    if (no.nodeType !== 1) return;
-
-    const tag = no.tagName.toLowerCase();
-
-    // Apenas as tabelas ficam de fora: o resto do texto é lido tal como está
-    if (tag === 'table') return;
-
-    if (['p', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'div', 'ul', 'ol', 'blockquote'].includes(tag)) {
-      partes.push(...quebra);
-    }
-
-    [...no.childNodes].forEach(visitar);
-
-    if (['p', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'div', 'ul', 'ol', 'blockquote', 'br'].includes(tag)) {
-      partes.push(...quebra);
-    }
-  };
-
-  visitar(documento.body);
-
-  return naturalizar(partes.join(' ').replace(/\s*\.\s*\.+/g, '.'));
-};
+// A extração estrutural vem antes de qualquer ajuste de pontuação para a voz.
+export const textoParaFala = (conteudo = '') =>
+  naturalizar(extrairTextoFalado(conteudo));
 
 export default function useVoz() {
   const [ouvindo, setOuvindo] = useState(false);
