@@ -8,7 +8,7 @@ import ProntuarioSection from '@/components/shifts/ProntuarioSection';
 import AvisoCirurgiaData from '@/components/shifts/AvisoCirurgiaData';
 import { emptyProntuario, internamentoDoProntuario, isSurgeryHospital, tipoPagamentoDoConvenio } from '@/lib/prontuario';
 
-const shiftTypes = ["DIURNO MANHÃ", "DIURNO TARDE", "DIURNO", "NOTURNO", "24H", "PARCIAL", "CONSULTAS", "CIRURGIA"];
+const shiftTypes = ["DIURNO MANHÃ", "DIURNO TARDE", "DIURNO", "NOTURNO", "24H", "PARCIAL", "CONSULTAS", "CIRURGIA", "AMBULATORIO SUS", "AMBULATORIO CONVENIO"];
 
 export default function ShiftModal({ isOpen, onClose, onSave, onSaveProcedure, doctors, hospitals, initialDate, editingShift }) {
   const [formData, setFormData] = useState({

@@ -33,7 +33,9 @@
         "24h",
         "PARCIAL",
         "CONSULTAS",
-        "CIRURGIA"
+        "CIRURGIA",
+        "AMBULATORIO SUS",
+        "AMBULATORIO CONVENIO"
       ],
       "enumColors": [
         "blue",
@@ -43,7 +45,9 @@
         "pink",
         "yellow",
         "green",
-        "purple"
+        "purple",
+        "blue",
+        "pink"
       ],
       "description": "Tipo de plant\u00e3o"
     },

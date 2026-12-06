@@ -25,6 +25,11 @@ const getShiftTypeColor = (shiftType) => {
   if (type.includes('CIRURGIA')) {
     return { bg: 'bg-amber-200 dark:bg-amber-600/40', border: 'border-amber-500 dark:border-amber-400' };
   }
+  if (type.includes('AMBULAT')) {
+    return type.includes('SUS') && !type.includes('CONVENIO')
+      ? { bg: 'bg-sky-200 dark:bg-sky-700/40', border: 'border-sky-500 dark:border-sky-400' }
+      : { bg: 'bg-violet-200 dark:bg-violet-700/40', border: 'border-violet-500 dark:border-violet-400' };
+  }
   return { bg: 'bg-slate-200 dark:bg-slate-600/40', border: 'border-slate-400 dark:border-slate-500' };
 };
 
