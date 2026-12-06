@@ -662,8 +662,6 @@ export default function Shifts() {
       <AlertasAgenda
         shifts={shifts}
         cirurgiasHoje={cirurgiasHoje}
-        month={currentMonth}
-        year={currentYear}
       />
 
       {sincronizando && (

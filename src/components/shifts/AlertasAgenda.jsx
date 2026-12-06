@@ -1,15 +1,13 @@
 import React, { useState } from 'react';
-import { Bell, AlertTriangle, X } from 'lucide-react';
-import { conflitosDeHorario, dataHoje, formatarDataCurta } from '@/lib/shiftConflicts';
+import { Bell, X } from 'lucide-react';
+import { dataHoje, formatarDataCurta } from '@/lib/shiftConflicts';
 
-export default function AlertasAgenda({ shifts = [], cirurgiasHoje = [], month, year }) {
+export default function AlertasAgenda({ shifts = [], cirurgiasHoje = [] }) {
   const [fechado, setFechado] = useState(false);
   const hoje = dataHoje();
   const plantoesHoje = shifts.filter(shift => shift.date === hoje && shift.status !== 'Cancelado');
-  const mesAtual = `${year}-${String(month + 1).padStart(2, '0')}`;
-  const conflitosMes = conflitosDeHorario(shifts).filter(conflito => conflito.date.startsWith(mesAtual));
 
-  const total = plantoesHoje.length + cirurgiasHoje.length + conflitosMes.length;
+  const total = plantoesHoje.length + cirurgiasHoje.length;
   if (fechado || total === 0) return null;
 
   return (
@@ -56,20 +54,6 @@ export default function AlertasAgenda({ shifts = [], cirurgiasHoje = [], month, 
         </div>
       )}
 
-      {conflitosMes.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-[11px] font-black uppercase tracking-widest text-red-600 dark:text-red-400 flex items-center gap-1">
-            <AlertTriangle size={14} /> Conflitos de horário no mês
-          </p>
-          <ul className="space-y-1.5">
-            {conflitosMes.map(conflito => (
-              <li key={conflito.id} className="text-xs font-bold text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl px-3 py-2">
-                {formatarDataCurta(conflito.date)} • {conflito.doctor}: {conflito.mensagem}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </div>
   );
 }
