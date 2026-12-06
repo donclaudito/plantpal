@@ -14,6 +14,23 @@ const MESES = [
 
 const encurtar = (texto) => texto.replace(/\s+/g, ' ').trim();
 
+// Alguns conteúdos chegam com o HTML escapado (&lt;table&gt;...)
+const decodificar = (texto) =>
+  texto
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&');
+
+// Linhas de tabela (markdown ou texto colado) são descartadas por inteiro
+const semLinhasDeTabela = (texto) =>
+  texto
+    .split(/\r?\n/)
+    .filter((linha) => (linha.match(/\|/g) || []).length < 2)
+    .join(' ');
+
 // Deixa datas, valores e períodos audíveis para a voz
 const naturalizar = (texto) =>
   encurtar(
@@ -30,13 +47,13 @@ const naturalizar = (texto) =>
 
 // Converte a resposta (HTML ou markdown) em texto simples, ignorando o conteúdo das tabelas
 export const textoParaFala = (conteudo = '') => {
-  const bruto = String(conteudo || '');
+  const bruto = decodificar(String(conteudo || ''));
   if (!bruto.trim()) return '';
 
-  const semMarkdown = bruto.replace(/[*_`#>|]/g, ' ');
+  const semMarkdown = bruto.replace(/[*_`#>]/g, ' ');
 
   if (!/<[a-z][\s\S]*>/i.test(semMarkdown) || typeof DOMParser === 'undefined') {
-    return naturalizar(semMarkdown);
+    return naturalizar(semLinhasDeTabela(semMarkdown).replace(/\|/g, ' '));
   }
 
   const documento = new DOMParser().parseFromString(semMarkdown, 'text/html');
@@ -45,8 +62,8 @@ export const textoParaFala = (conteudo = '') => {
 
   const visitar = (no) => {
     if (no.nodeType === 3) {
-      const texto = encurtar(no.textContent || '');
-      if (texto) partes.push(texto);
+      const texto = semLinhasDeTabela(no.textContent || '').replace(/\|/g, ' ');
+      if (encurtar(texto)) partes.push(texto);
       return;
     }
     if (no.nodeType !== 1) return;
