@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
-import { Send, Plus, Sparkles } from 'lucide-react';
+import { Send, Plus, Sparkles, Mic, Volume2, VolumeX } from 'lucide-react';
 import MessageBubble from '@/components/assistente/MessageBubble';
+import useVoz from '@/lib/useVoz';
 
 const AGENTE = 'assistente_escalas';
 
@@ -27,7 +28,12 @@ export default function Assistente() {
   const [enviando, setEnviando] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
+  const [lerRespostas, setLerRespostas] = useState(true);
   const fimRef = useRef(null);
+  const falaTimerRef = useRef(null);
+  const faladoRef = useRef('');
+
+  const voz = useVoz();
 
   useEffect(() => {
     let ativo = true;
@@ -69,6 +75,11 @@ export default function Assistente() {
         if (!ativo) return;
         setConversa(atual);
         setMensagens(atual?.messages || []);
+        // Não lê em voz alta o histórico ao abrir a conversa
+        const ultimaDoHistorico = [...(atual?.messages || [])]
+          .reverse()
+          .find((m) => m.role !== 'user' && m.content);
+        faladoRef.current = ultimaDoHistorico?.content || '';
       } catch (e) {
         if (ativo) setErro(e.message || 'Não foi possível carregar a conversa.');
       }
@@ -86,6 +97,25 @@ export default function Assistente() {
     fimRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [mensagens]);
 
+  useEffect(() => {
+    voz.pararFala();
+    faladoRef.current = '';
+  }, [conversaId]);
+
+  // Lê a resposta em voz alta quando a mensagem do assistente fica estável
+  useEffect(() => {
+    if (!lerRespostas || !voz.suportaFala) return undefined;
+    const ultima = mensagens[mensagens.length - 1];
+    if (!ultima || ultima.role === 'user' || !ultima.content) return undefined;
+    if (faladoRef.current === ultima.content) return undefined;
+    clearTimeout(falaTimerRef.current);
+    falaTimerRef.current = setTimeout(() => {
+      faladoRef.current = ultima.content;
+      voz.falar(ultima.content);
+    }, 1200);
+    return () => clearTimeout(falaTimerRef.current);
+  }, [mensagens, lerRespostas]);
+
   const enviar = async (evento, sugestao) => {
     evento?.preventDefault();
     const conteudo = (sugestao ?? texto).trim();
@@ -101,6 +131,19 @@ export default function Assistente() {
     } finally {
       setEnviando(false);
     }
+  };
+
+  const ditar = () => {
+    voz.alternarEscuta((transcricao) =>
+      setTexto((atual) => (atual ? `${atual} ${transcricao}` : transcricao))
+    );
+  };
+
+  const alternarLeitura = () => {
+    setLerRespostas((atual) => {
+      if (atual) voz.pararFala();
+      return !atual;
+    });
   };
 
   const novaConversa = async () => {
@@ -133,10 +176,24 @@ export default function Assistente() {
               <p className="text-xs text-slate-500 truncate">Pergunte sobre plantões, cirurgias e colegas</p>
             </div>
           </div>
-          <Button onClick={novaConversa} size="sm" variant="outline" className="gap-1 shrink-0">
-            <Plus className="w-4 h-4" />
-            Nova
-          </Button>
+          <div className="flex items-center gap-2 shrink-0">
+            {voz.suportaFala && (
+              <Button
+                onClick={alternarLeitura}
+                size="sm"
+                variant="outline"
+                className={`gap-1 ${lerRespostas ? 'border-blue-300 text-blue-700 bg-blue-50 hover:bg-blue-100' : 'text-slate-600'}`}
+                title={lerRespostas ? 'Desligar a leitura das respostas' : 'Ler as respostas em voz alta'}
+              >
+                {lerRespostas ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                <span className="hidden sm:inline">{lerRespostas ? 'Voz ligada' : 'Voz desligada'}</span>
+              </Button>
+            )}
+            <Button onClick={novaConversa} size="sm" variant="outline" className="gap-1">
+              <Plus className="w-4 h-4" />
+              Nova
+            </Button>
+          </div>
         </div>
 
         {conversas.length > 1 && (
@@ -175,7 +232,11 @@ export default function Assistente() {
           )}
 
           {mensagens.map((mensagem, indice) => (
-            <MessageBubble key={indice} message={mensagem} />
+            <MessageBubble
+              key={indice}
+              message={mensagem}
+              onOuvir={voz.suportaFala ? voz.falar : null}
+            />
           ))}
           <div ref={fimRef} />
         </div>
@@ -189,9 +250,25 @@ export default function Assistente() {
           <input
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
-            placeholder="Escreva a sua pergunta..."
+            placeholder={voz.ouvindo ? 'A ouvir... fale agora' : 'Escreva ou fale a sua pergunta...'}
             className="flex-1 min-w-0 px-3 py-2 text-sm bg-transparent outline-none text-slate-900"
           />
+          {voz.suportaEscuta && (
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              onClick={ditar}
+              className={`shrink-0 ${
+                voz.ouvindo
+                  ? 'bg-red-100 text-red-600 hover:bg-red-200 animate-pulse'
+                  : 'text-slate-500 hover:text-blue-600'
+              }`}
+              title={voz.ouvindo ? 'A ouvir... toque para parar' : 'Falar a pergunta'}
+            >
+              <Mic className="w-4 h-4" />
+            </Button>
+          )}
           <Button
             type="submit"
             size="icon"
