@@ -45,7 +45,14 @@ const naturalizar = (texto) =>
       .replace(/\b(\d{1,2})h\b/g, '$1 horas')
   );
 
-// Converte a resposta (HTML ou markdown) em texto simples, ignorando o conteúdo das tabelas
+// A voz fala apenas o resumo principal: as duas primeiras frases
+const limitarResumo = (texto) => {
+  const frases = texto.split('. ').filter((frase) => frase.trim());
+  if (frases.length <= 2) return texto;
+  return `${frases.slice(0, 2).join('. ')}.`;
+};
+
+// Converte a resposta (HTML ou markdown) em texto simples, ignorando tabelas e detalhes
 export const textoParaFala = (conteudo = '') => {
   const bruto = decodificar(String(conteudo || ''));
   if (!bruto.trim()) return '';
@@ -53,7 +60,7 @@ export const textoParaFala = (conteudo = '') => {
   const semMarkdown = bruto.replace(/[*_`#>]/g, ' ');
 
   if (!/<[a-z][\s\S]*>/i.test(semMarkdown) || typeof DOMParser === 'undefined') {
-    return naturalizar(semLinhasDeTabela(semMarkdown).replace(/\|/g, ' '));
+    return limitarResumo(naturalizar(semLinhasDeTabela(semMarkdown).replace(/\|/g, ' ')));
   }
 
   const documento = new DOMParser().parseFromString(semMarkdown, 'text/html');
@@ -70,8 +77,8 @@ export const textoParaFala = (conteudo = '') => {
 
     const tag = no.tagName.toLowerCase();
 
-    // Tabelas não são lidas em voz alta: fica só o texto que as acompanha
-    if (tag === 'table') return;
+    // Tabelas e listas de detalhes não são lidas: fica só o resumo em texto
+    if (['table', 'ul', 'ol'].includes(tag)) return;
 
     if (['p', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'div', 'ul', 'ol', 'blockquote'].includes(tag)) {
       partes.push(...quebra);
@@ -86,7 +93,7 @@ export const textoParaFala = (conteudo = '') => {
 
   visitar(documento.body);
 
-  return naturalizar(partes.join(' ').replace(/\s*\.\s*\.+/g, '.'));
+  return limitarResumo(naturalizar(partes.join(' ').replace(/\s*\.\s*\.+/g, '.')));
 };
 
 export default function useVoz() {
