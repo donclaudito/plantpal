@@ -40,6 +40,7 @@ export default function Shifts() {
   const [filterHospital, setFilterHospital] = useState('TODOS');
   const [filterDuracao, setFilterDuracao] = useState('TODAS');
   const [filterTipo, setFilterTipo] = useState('TODOS');
+  const [filterPagamento, setFilterPagamento] = useState('TODOS');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState(null);
   const [message, setMessage] = useState(null);
@@ -308,9 +309,13 @@ export default function Shifts() {
 
       const matchTipo = filterTipo === 'TODOS' || normalizarNome(s.shift_type) === normalizarNome(filterTipo);
 
-      return matchMonth && matchDoctor && matchSpecialty && matchWeek && matchHospital && matchDuracao && matchTipo;
+      const textoPagamento = normalizarNome(`${s.hospital || ''} ${s.shift_type || ''}`);
+      const matchPagamento = filterPagamento === 'TODOS'
+        || (filterPagamento === 'SUS' ? textoPagamento.includes('SUS') : textoPagamento.includes('CONVENIO'));
+
+      return matchMonth && matchDoctor && matchSpecialty && matchWeek && matchHospital && matchDuracao && matchTipo && matchPagamento;
     }).sort((a, b) => b.date.localeCompare(a.date));
-  }, [shifts, currentMonth, currentYear, filterDoctor, filterSpecialty, filterWeek, filterHospital, filterDuracao, filterTipo]);
+  }, [shifts, currentMonth, currentYear, filterDoctor, filterSpecialty, filterWeek, filterHospital, filterDuracao, filterTipo, filterPagamento]);
 
   const tiposDePlantao = useMemo(() => {
     const tipos = new Set(shifts.map(s => (s.shift_type || '').trim()).filter(Boolean));
@@ -662,6 +667,19 @@ export default function Shifts() {
             >
               <option value="TODOS">TODOS OS TIPOS</option>
               {tiposDePlantao.map(tipo => <option key={tipo} value={tipo}>{tipo}</option>)}
+            </select>
+          </div>
+
+          <div className="flex gap-2 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 w-fit">
+            <div className="p-2 text-slate-400 dark:text-slate-500"><Filter size={16}/></div>
+            <select
+              value={filterPagamento}
+              onChange={e => setFilterPagamento(e.target.value)}
+              className="bg-transparent text-xs font-black uppercase tracking-widest border-none focus:ring-0 cursor-pointer text-slate-600 dark:text-slate-300 pr-8"
+            >
+              <option value="TODOS">SUS E CONVÊNIO</option>
+              <option value="SUS">SUS</option>
+              <option value="CONVENIO">CONVÊNIO</option>
             </select>
           </div>
         </div>
