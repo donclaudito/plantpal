@@ -31,7 +31,7 @@ const semLinhasDeTabela = (texto) =>
     .filter((linha) => (linha.match(/\|/g) || []).length < 2)
     .join(' ');
 
-// Deixa datas, valores e períodos audíveis para a voz
+// Deixa datas, valores e períodos audíveis, trocando símbolos por pausas naturais
 const naturalizar = (texto) =>
   encurtar(
     texto
@@ -42,8 +42,27 @@ const naturalizar = (texto) =>
       .replace(/R\$\s*([\d.]+),(\d{2})/g, (m, inteiro, centavos) =>
         `${inteiro.replace(/\./g, '')} reais${centavos === '00' ? '' : ` e ${centavos}`}`
       )
-      .replace(/\b(\d{1,2})h\b/g, '$1 horas')
+      .replace(/\b(\d{1,2})h\b/g, (m, horas) => `${horas} ${horas === '1' ? 'hora' : 'horas'}`)
+      .replace(/[—–]/g, ', ')
+      .replace(/\s*\/\s*/g, ' e ')
+      .replace(/[()[\]{}]/g, ' ')
+      .replace(/\s*[:;]\s*/g, ', ')
+      .replace(/\s*,\s*,+/g, ',')
+      .replace(/\s+([,.])/g, '$1')
   );
+
+// Vozes portuguesas que soam mais naturais e suaves
+const VOZES_SUAVES = /(natural|neural|google|luciana|francisca|fernanda|helena|luana|thalita|camila|joana|maria|vitoria|vitória)/i;
+
+const escolherVoz = () => {
+  if (!suportaFalaApi) return null;
+  const vozes = window.speechSynthesis.getVoices() || [];
+  const portuguesas = vozes.filter((voz) => /^pt/i.test(voz.lang));
+  if (!portuguesas.length) return null;
+  const brasileiras = portuguesas.filter((voz) => /pt[-_]br/i.test(voz.lang));
+  const lista = brasileiras.length ? brasileiras : portuguesas;
+  return lista.find((voz) => VOZES_SUAVES.test(voz.name)) || lista[0];
+};
 
 // A voz fala apenas o resumo principal: as duas primeiras frases
 const limitarResumo = (texto) => {
@@ -160,12 +179,25 @@ export default function useVoz() {
     window.speechSynthesis.cancel();
     const fala = new SpeechSynthesisUtterance(texto);
     fala.lang = 'pt-BR';
-    fala.rate = 1;
+    fala.rate = 0.92;
+    fala.pitch = 1;
+    fala.volume = 1;
+    const voz = escolherVoz();
+    if (voz) fala.voice = voz;
     fala.onend = () => setFalando(false);
     fala.onerror = () => setFalando(false);
     setFalando(true);
     window.speechSynthesis.speak(fala);
   };
+
+  // As vozes do browser chegam de forma assíncrona; força o carregamento da lista
+  useEffect(() => {
+    if (!suportaFalaApi) return undefined;
+    const carregar = () => window.speechSynthesis.getVoices();
+    carregar();
+    window.speechSynthesis.addEventListener?.('voiceschanged', carregar);
+    return () => window.speechSynthesis.removeEventListener?.('voiceschanged', carregar);
+  }, []);
 
   useEffect(
     () => () => {
