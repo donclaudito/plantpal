@@ -10,6 +10,7 @@ import ShiftDetailsModal from '@/components/shifts/ShiftDetailsModal';
 import SurgeryModal from '@/components/shifts/SurgeryModal';
 import AlertasAgenda from '@/components/shifts/AlertasAgenda';
 import GoogleCalendarSync from '@/components/shifts/GoogleCalendarSync';
+import WhatsAppTeste from '@/components/shifts/WhatsAppTeste';
 import ImportarPlantoesSheets from '@/components/shifts/ImportarPlantoesSheets';
 import ResumoPlantaoHoje from '@/components/shifts/ResumoPlantaoHoje';
 import CirurgiasDoDia from '@/components/shifts/CirurgiasDoDia';
@@ -696,6 +697,8 @@ export default function Shifts() {
           />
         </div>
       )}
+
+      {user?.role === 'admin' && <WhatsAppTeste />}
 
       <AlertasAgenda
         shifts={shifts}

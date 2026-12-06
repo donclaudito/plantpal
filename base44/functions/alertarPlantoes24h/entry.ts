@@ -34,15 +34,32 @@ const enviarWhatsApp = async (texto: string) => {
     return { success: false, motivo: 'WhatsApp ainda não configurado' };
   }
 
+  // Fora da janela de 24 horas o WhatsApp só entrega modelos aprovados.
+  const modelo = process.env.WHATSAPP_TEMPLATE_LEMBRETE;
+  const conteudo = modelo
+    ? {
+        messaging_product: 'whatsapp',
+        to: destino,
+        type: 'template',
+        template: {
+          name: modelo,
+          language: { code: 'pt_BR' },
+          components: [
+            { type: 'body', parameters: [{ type: 'text', text: texto.slice(0, 1000) }] },
+          ],
+        },
+      }
+    : {
+        messaging_product: 'whatsapp',
+        to: destino,
+        type: 'text',
+        text: { body: texto },
+      };
+
   const resposta = await fetch(`${API_WHATSAPP}/${phoneId}/messages`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      messaging_product: 'whatsapp',
-      to: destino,
-      type: 'text',
-      text: { body: texto },
-    }),
+    body: JSON.stringify(conteudo),
   });
 
   const dados = await resposta.json().catch(() => ({}));
@@ -63,6 +80,13 @@ export default async function (req: any) {
 
     const corpo = await req.json().catch(() => ({}));
     const simular = corpo?.dry_run === true;
+
+    if (corpo?.teste === true) {
+      const whatsapp = await enviarWhatsApp(
+        'Teste do REFUA CATAN: os avisos de plantões chegam por aqui 24 horas antes de cada plantão.',
+      );
+      return Response.json({ teste: true, whatsapp });
+    }
 
     const candidatos = await itens(base44, 'Shift', {
       date: { $gte: dataNoFuso(0), $lte: dataNoFuso(2) },
