@@ -145,12 +145,14 @@ export default async function (req) {
 
     const novos = [];
     const profissionais = new Set();
+    const chavesDaPlanilha = new Set();
     let ignorados = 0;
     for (const plantao of encontrados) {
       const medico = acharMedico(plantao.nome);
       const doctorName = medico?.full_name || plantao.nome;
       profissionais.add(doctorName);
       const chavePlantao = chave({ ...plantao, doctor_name: doctorName });
+      chavesDaPlanilha.add(chavePlantao);
       if (jaExistem.has(chavePlantao)) {
         ignorados += 1;
         continue;
@@ -184,13 +186,12 @@ export default async function (req) {
     // Mantém a lista fiel à planilha: apaga apenas importações anteriores que saíram
     // da escala no mesmo dia (nunca plantões já pagos nem os editados manualmente).
     const datasNaPlanilha = new Set(encontrados.map((p) => dataIso(p.date)));
-    const naPlanilha = new Set(encontrados.map(chave));
     const aRemover = existentes.filter(
       (registro) =>
         String(registro.notes || '').startsWith('Escala Google') &&
         registro.status !== 'Pago' &&
         datasNaPlanilha.has(dataIso(registro.date)) &&
-        !naPlanilha.has(chave(registro))
+        !chavesDaPlanilha.has(chave(registro))
     );
     if (aRemover.length) {
       await base44.entities.Shift.deleteMany({ id: { $in: aRemover.map((registro) => registro.id) } });
