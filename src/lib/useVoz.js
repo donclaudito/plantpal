@@ -48,11 +48,16 @@ const naturalizar = (texto) =>
       .replace(/\bDr\.?\s/gi, 'doutor ')
       .replace(/\bDra\.?\s/gi, 'doutora ')
       .replace(/[—–]/g, ', ')
+      .replace(/[•·]/g, ', ')
+      .replace(/(^|\s)-\s+/g, '$1')
       .replace(/\s*\/\s*/g, ' e ')
       .replace(/[()[\]{}]/g, ' ')
       .replace(/\s*[:;]\s*/g, ', ')
       .replace(/\s*,\s*,+/g, ',')
       .replace(/\s+([,.])/g, '$1')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/([^.!?])$/, '$1.')
   );
 
 // Vozes portuguesas que soam mais naturais e suaves, por ordem de preferência
@@ -80,13 +85,6 @@ const escolherVoz = () => {
   return [...lista].sort((a, b) => pontuarVoz(b) - pontuarVoz(a))[0];
 };
 
-// A voz fala apenas o resumo principal: as duas primeiras frases
-const limitarResumo = (texto) => {
-  const frases = texto.split('. ').filter((frase) => frase.trim());
-  if (frases.length <= 2) return texto;
-  return `${frases.slice(0, 2).join('. ')}.`;
-};
-
 // Converte a resposta (HTML ou markdown) em texto simples, ignorando tabelas e detalhes
 export const textoParaFala = (conteudo = '') => {
   const bruto = decodificar(String(conteudo || ''));
@@ -95,7 +93,7 @@ export const textoParaFala = (conteudo = '') => {
   const semMarkdown = bruto.replace(/[*_`#>]/g, ' ');
 
   if (!/<[a-z][\s\S]*>/i.test(semMarkdown) || typeof DOMParser === 'undefined') {
-    return limitarResumo(naturalizar(semLinhasDeTabela(semMarkdown).replace(/\|/g, ' ')));
+    return naturalizar(semLinhasDeTabela(semMarkdown).replace(/\|/g, ' '));
   }
 
   const documento = new DOMParser().parseFromString(semMarkdown, 'text/html');
@@ -112,8 +110,8 @@ export const textoParaFala = (conteudo = '') => {
 
     const tag = no.tagName.toLowerCase();
 
-    // Tabelas e listas de detalhes não são lidas: fica só o resumo em texto
-    if (['table', 'ul', 'ol'].includes(tag)) return;
+    // Apenas as tabelas ficam de fora: o resto do texto é lido tal como está
+    if (tag === 'table') return;
 
     if (['p', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'div', 'ul', 'ol', 'blockquote'].includes(tag)) {
       partes.push(...quebra);
@@ -128,7 +126,7 @@ export const textoParaFala = (conteudo = '') => {
 
   visitar(documento.body);
 
-  return limitarResumo(naturalizar(partes.join(' ').replace(/\s*\.\s*\.+/g, '.')));
+  return naturalizar(partes.join(' ').replace(/\s*\.\s*\.+/g, '.'));
 };
 
 export default function useVoz() {
@@ -200,7 +198,7 @@ export default function useVoz() {
     const voz = escolherVoz();
     const fala = new SpeechSynthesisUtterance(texto);
     fala.lang = 'pt-BR';
-    fala.rate = 0.9;
+    fala.rate = 0.95;
     fala.pitch = 1;
     fala.volume = 1;
     if (voz) fala.voice = voz;
