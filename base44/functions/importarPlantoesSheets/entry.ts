@@ -10,6 +10,27 @@ const MESES = {
 
 const semAcentos = (valor) => String(valor || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 
+const IGNORAR = ['FOLGA', 'FERIAS', 'CURSO', 'TROCA', 'AUSENTE', 'DISPONIVEL'];
+
+const limparNome = (celula) =>
+  String(celula || '')
+    .replace(/\b(6|12)\s*h\b/gi, ' ')
+    .replace(/[0-9]/g, ' ')
+    .replace(/[|+,;&]/g, ' ')
+    .replace(/^[\s\-–]+|[\s\-–]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+// Uma célula pode ter vários profissionais separados por "/", cada um com a sua carga horária.
+const profissionaisDaCelula = (celula) =>
+  String(celula || '')
+    .split('/')
+    .map((parte) => ({
+      nome: limparNome(parte),
+      meioPeriodo: /6\s*h/i.test(parte),
+    }))
+    .filter((item) => item.nome && !IGNORAR.some((termo) => normalizeName(item.nome).includes(termo)));
+
 const lerCsv = (texto) =>
   texto
     .split(/\r?\n/)
@@ -55,14 +76,17 @@ function extrairPlantoes(linhas) {
     dias.forEach((dia, indice) => {
       if (!dia) return;
       const celula = colunas[indice] || '';
-      if (!normalizeName(celula).includes('CLAUDIO')) return;
+      const profissionais = profissionaisDaCelula(celula);
+      if (!profissionais.length) return;
 
-      const meioPeriodo = /6\s*H/.test(normalizeName(celula));
-      encontrados.push({
-        date: `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`,
-        shift_type: tipo.shift_type,
-        period: meioPeriodo ? '6h' : tipo.period,
-        notes: `Escala Google: ${rotulo}`,
+      profissionais.forEach((profissional) => {
+        encontrados.push({
+          date: `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`,
+          shift_type: tipo.shift_type,
+          period: profissional.meioPeriodo ? '6h' : tipo.period,
+          nome: profissional.nome,
+          notes: `Escala Google: ${rotulo}`,
+        });
       });
     });
   }
@@ -95,24 +119,38 @@ export default async function (req) {
     if (!resposta.ok) return Response.json({ error: `Não foi possível ler a planilha (${resposta.status}).` }, { status: 502 });
 
     const encontrados = extrairPlantoes(lerCsv(await resposta.text()));
-    if (!encontrados.length) return Response.json({ error: 'Nenhum plantão do CLAUDIO encontrado na planilha.' }, { status: 400 });
+    if (!encontrados.length) return Response.json({ error: 'Nenhum plantão encontrado na planilha.' }, { status: 400 });
 
     const contexto = await loadPricing(base44);
     const hospitalNome = contexto.hospitals.find((h) => hospitalKey(h.name) === hospitalKey(hospital))?.name
       || contexto.hospitals.find((h) => hospitalKey(h.name) === 'CSSM')?.name;
     if (!hospitalNome) return Response.json({ error: 'Hospital não encontrado.' }, { status: 400 });
 
-    const medico = contexto.doctors.find((d) => normalizeName(d.full_name) === 'CLAUDIO');
+    const acharMedico = (nome) => {
+      const alvo = normalizeName(nome);
+      if (!alvo) return null;
+      const exato = contexto.doctors.find((d) => normalizeName(d.full_name) === alvo);
+      if (exato) return exato;
+      const parciais = contexto.doctors.filter((d) => {
+        const nomeMedico = normalizeName(d.full_name);
+        return nomeMedico.includes(alvo) || alvo.includes(nomeMedico);
+      });
+      return parciais.length === 1 ? parciais[0] : null;
+    };
 
-    const chave = (s) => `${dataIso(s.date)}|${s.period || ''}|${normalizeName(s.shift_type)}|${hospitalKey(s.hospital || hospitalNome)}`;
+    const chave = (s) => `${dataIso(s.date)}|${s.period || '12h'}|${normalizeName(s.shift_type)}|${hospitalKey(s.hospital || hospitalNome)}|${normalizeName(s.doctor_name)}`;
 
-    const existentes = await readPages(base44.entities.Shift, { doctor_name: 'CLAUDIO' });
+    const existentes = await readPages(base44.entities.Shift);
     const jaExistem = new Set(existentes.map(chave));
 
     const novos = [];
+    const profissionais = new Set();
     let ignorados = 0;
     for (const plantao of encontrados) {
-      const chavePlantao = chave(plantao);
+      const medico = acharMedico(plantao.nome);
+      const doctorName = medico?.full_name || plantao.nome;
+      profissionais.add(doctorName);
+      const chavePlantao = chave({ ...plantao, doctor_name: doctorName });
       if (jaExistem.has(chavePlantao)) {
         ignorados += 1;
         continue;
@@ -120,6 +158,7 @@ export default async function (req) {
       jaExistem.add(chavePlantao);
       const cotacao = quoteShift(contexto, {
         doctor_id: medico?.id || '',
+        doctor_name: doctorName,
         hospital: hospitalNome,
         shift_type: plantao.shift_type,
         period: plantao.period,
@@ -128,7 +167,7 @@ export default async function (req) {
       novos.push({
         date: plantao.date,
         doctor_id: medico?.id || '',
-        doctor_name: medico?.full_name || 'CLAUDIO',
+        doctor_name: doctorName,
         hospital: hospitalNome,
         shift_type: plantao.shift_type,
         period: plantao.period,
@@ -138,7 +177,9 @@ export default async function (req) {
       });
     }
 
-    if (novos.length) await base44.entities.Shift.bulkCreate(novos);
+    for (let i = 0; i < novos.length; i += 100) {
+      await base44.entities.Shift.bulkCreate(novos.slice(i, i + 100));
+    }
 
     // Mantém a lista fiel à planilha: apaga apenas importações anteriores que saíram
     // da escala no mesmo dia (nunca plantões já pagos nem os editados manualmente).
@@ -161,7 +202,8 @@ export default async function (req) {
       criados: novos.length,
       removidos: aRemover.length,
       ignorados,
-      plantoes: novos.map((p) => ({ date: p.date, shift_type: p.shift_type, period: p.period, value: p.value })),
+      profissionais: [...profissionais],
+      plantoes: novos.map((p) => ({ date: p.date, doctor_name: p.doctor_name, shift_type: p.shift_type, period: p.period, value: p.value })),
     });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });

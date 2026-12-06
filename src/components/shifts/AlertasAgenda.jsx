@@ -44,7 +44,7 @@ export default function AlertasAgenda({ shifts = [], cirurgiasHoje = [], month, 
           <div className="flex flex-wrap gap-2">
             {plantoesHoje.map(shift => (
               <span key={shift.id} className="px-3 py-1.5 rounded-xl bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200 text-xs font-bold">
-                Plantão • {shift.hospital} • {shift.shift_type}
+                Plantão • {shift.doctor_name} • {shift.hospital} • {shift.shift_type}
               </span>
             ))}
             {cirurgiasHoje.map(cirurgia => (

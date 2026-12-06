@@ -18,6 +18,7 @@ import DeleteConfirmation from '@/components/common/DeleteConfirmation';
 import Toast from '@/components/common/Toast';
 import { normalizarHospital } from '@/lib/shiftFilters';
 import { equivalenteDozeHoras, formatarHoras, detalharHoras } from '@/lib/shiftHours';
+import { proximoPlantao, ordemDoTurno } from '@/lib/proximoPlantao';
 import { MEDICO_PADRAO } from '@/lib/defaultDoctor';
 import useCalendarSync from '@/lib/useCalendarSync';
 
@@ -410,6 +411,10 @@ export default function Shifts() {
   const upcomingShifts = filteredShifts.filter(s => s.date > todayStr).sort((a, b) => a.date.localeCompare(b.date));
   const nextShift = upcomingShifts[0];
 
+  const ultimoPlantaoDeHoje = [...todayShifts].sort((a, b) => ordemDoTurno(a) - ordemDoTurno(b)).pop();
+  const proximoDoDia = ultimoPlantaoDeHoje ? proximoPlantao(shifts, ultimoPlantaoDeHoje) : null;
+  const proximoDoDetalhe = viewDetailsShift ? proximoPlantao(shifts, viewDetailsShift) : null;
+
   const isViewer = user?.role === 'viewer';
 
   const exportToCSV = () => {
@@ -449,6 +454,12 @@ export default function Shifts() {
                   <ResumoPlantaoHoje key={s.id} shift={s} />
                 ))}
               </div>
+              {proximoDoDia && (
+                <p className="text-xs mt-2 bg-white/15 rounded-xl px-3 py-2">
+                  Passagem de plantão · próximo: <strong>{proximoDoDia.doctor_name}</strong> • {proximoDoDia.shift_type} • {proximoDoDia.hospital} •{' '}
+                  {new Date(proximoDoDia.date + 'T00:00:00').toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' })}
+                </p>
+              )}
               <CirurgiasDoDia cirurgias={cirurgiasHoje} medico={filterDoctor} />
             </div>
           </div>
@@ -766,6 +777,7 @@ export default function Shifts() {
         }}
         onDelete={handleDeleteShift}
         isViewer={isViewer}
+        proximo={proximoDoDetalhe}
       />
 
       <ImportarPlantoesSheets
@@ -776,9 +788,9 @@ export default function Shifts() {
           queryClient.invalidateQueries({ queryKey: ['shifts'] });
           queryClient.invalidateQueries({ queryKey: ['finance'] });
           if (resultado.criados > 0) {
-            showToast(`${resultado.criados} plantões do CLAUDIO importados da planilha!`);
+            showToast(`${resultado.criados} plantões importados da planilha!`);
           } else {
-            showToast('Todos os plantões do CLAUDIO da planilha já estavam na agenda.');
+            showToast('Todos os plantões da planilha já estavam na agenda.');
           }
         }}
       />

@@ -39,10 +39,10 @@ export default function ImportarPlantoesSheets({ isOpen, onClose, hospitals = []
             </div>
             <div>
               <h3 className="font-black text-slate-900 dark:text-white uppercase tracking-wide text-sm">
-                Importar plantões do CLAUDIO
+                Importar plantões da planilha
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Lê a escala publicada no Google Sheets e cria apenas os plantões do CLAUDIO que ainda não existem.
+                Lê a escala publicada no Google Sheets e cria os plantões de todos os profissionais escalados, com o nome de cada um.
               </p>
             </div>
           </div>
@@ -80,7 +80,8 @@ export default function ImportarPlantoesSheets({ isOpen, onClose, hospitals = []
                 {resultado.criados} plantões criados · {resultado.ignorados} já existiam
               </p>
               <p className="text-xs text-green-700 dark:text-green-400">
-                {resultado.encontrados} plantões do CLAUDIO na escala, em {resultado.hospital}.
+                {resultado.encontrados} plantões na escala, em {resultado.hospital}
+                {resultado.profissionais?.length ? ` · ${resultado.profissionais.length} profissionais` : ''}.
               </p>
             </div>
           )}

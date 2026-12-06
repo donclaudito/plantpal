@@ -2,7 +2,7 @@ import React from 'react';
 import { X, Calendar, MapPin, User, Stethoscope, Check, Pencil, Trash2 } from 'lucide-react';
 import ShiftValue from '@/components/shifts/ShiftValue';
 
-export default function ShiftDetailsModal({ shift, isOpen, onClose, onEdit, onDelete, isViewer = false }) {
+export default function ShiftDetailsModal({ shift, isOpen, onClose, onEdit, onDelete, isViewer = false, proximo = null }) {
   if (!isOpen || !shift) return null;
 
   return (
@@ -72,6 +72,19 @@ export default function ShiftDetailsModal({ shift, isOpen, onClose, onEdit, onDe
               <p className="text-lg font-black text-slate-900 dark:text-white">{shift.hospital}</p>
             </div>
           </div>
+
+          {proximo && (
+            <div className="bg-amber-50 dark:bg-amber-900/20 border-2 border-amber-300 dark:border-amber-700 p-4 rounded-xl">
+              <span className="text-xs font-black text-amber-700 dark:text-amber-300 uppercase tracking-wider">
+                Passagem de plantão · turno seguinte
+              </span>
+              <p className="text-lg font-black text-slate-900 dark:text-white mt-1">{proximo.doctor_name}</p>
+              <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                {new Date(proximo.date + 'T00:00:00').toLocaleDateString('pt-PT', { weekday: 'short', day: 'numeric', month: 'long' })}
+                {' • '}{proximo.shift_type}{proximo.period ? ` • ${proximo.period}` : ''}{' • '}{proximo.hospital}
+              </p>
+            </div>
+          )}
 
           {shift.quantidade_consultas > 0 && shift.valor_consulta > 0 && (
             <div className="bg-slate-50 dark:bg-slate-700/50 p-4 rounded-xl space-y-1">
