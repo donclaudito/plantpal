@@ -39,9 +39,9 @@ const lerCsv = (texto) =>
 
 const tipoDaLinha = (rotulo) => {
   const nome = normalizeName(rotulo);
-  if (nome.startsWith('12H DIA')) return { shift_type: 'Diurno', period: '12h' };
-  if (nome.includes('PRESENCIAL')) return { shift_type: 'Diurno', period: '6h' };
-  if (nome.startsWith('12H NOITE')) return { shift_type: 'Noturno', period: '12h' };
+  if (nome.startsWith('12H DIA')) return { shift_type: 'Diurno', period: '12h', presencial: false };
+  if (nome.includes('PRESENCIAL')) return { shift_type: 'Diurno', period: '6h', presencial: true };
+  if (nome.startsWith('12H NOITE')) return { shift_type: 'Noturno', period: '12h', presencial: false };
   return null;
 };
 
@@ -86,12 +86,23 @@ function extrairPlantoes(linhas) {
           period: profissional.meioPeriodo ? '6h' : tipo.period,
           nome: profissional.nome,
           notes: `Escala Google: ${rotulo}`,
+          presencial: tipo.presencial,
         });
       });
     });
   }
 
-  return encontrados;
+  // A linha "Plantão presencial 6h" repete quem já está escalado nas linhas de 12h do dia.
+  // Fica apenas um registo por dia, tipo de plantão e profissional, dando prioridade às linhas de 12h.
+  const vistos = new Set();
+  return encontrados
+    .sort((a, b) => Number(a.presencial) - Number(b.presencial))
+    .filter((plantao) => {
+      const chavePlantao = `${dataIso(plantao.date)}|${normalizeName(plantao.shift_type)}|${normalizeName(plantao.nome)}`;
+      if (vistos.has(chavePlantao)) return false;
+      vistos.add(chavePlantao);
+      return true;
+    });
 }
 
 const dataIso = (valor) => {
@@ -138,70 +149,109 @@ export default async function (req) {
       return parciais.length === 1 ? parciais[0] : null;
     };
 
-    const chave = (s) => `${dataIso(s.date)}|${s.period || '12h'}|${normalizeName(s.shift_type)}|${hospitalKey(s.hospital || hospitalNome)}|${normalizeName(s.doctor_name)}`;
+    // Um médico pode ter turno de dia e de noite no mesmo dia, por isso a comparação
+    // é por dia + hospital + médico + tipo de plantão (nunca pela duração).
+    const chave = (s) => `${dataIso(s.date)}|${hospitalKey(s.hospital || hospitalNome)}|${normalizeName(s.doctor_name)}|${normalizeName(s.shift_type)}`;
+    const daPlanilha = (registro) => String(registro.notes || '').startsWith('Escala Google');
 
-    const existentes = await readPages(base44.entities.Shift);
-    const jaExistem = new Set(existentes.map(chave));
+    const existentes = (await readPages(base44.entities.Shift))
+      .filter((registro) => hospitalKey(registro.hospital) === hospitalKey(hospitalNome));
+
+    const porChave = new Map();
+    for (const registro of existentes) {
+      const chaveRegistro = chave(registro);
+      porChave.set(chaveRegistro, [...(porChave.get(chaveRegistro) || []), registro]);
+    }
 
     const novos = [];
+    const atualizacoes = [];
+    const aApagar = [];
     const profissionais = new Set();
     const chavesDaPlanilha = new Set();
     let ignorados = 0;
+    let atualizados = 0;
+
     for (const plantao of encontrados) {
       const medico = acharMedico(plantao.nome);
       const doctorName = medico?.full_name || plantao.nome;
       profissionais.add(doctorName);
-      const chavePlantao = chave({ ...plantao, doctor_name: doctorName });
-      chavesDaPlanilha.add(chavePlantao);
-      if (jaExistem.has(chavePlantao)) {
-        ignorados += 1;
-        continue;
-      }
-      jaExistem.add(chavePlantao);
-      const cotacao = quoteShift(contexto, {
-        doctor_id: medico?.id || '',
-        doctor_name: doctorName,
-        hospital: hospitalNome,
-        shift_type: plantao.shift_type,
-        period: plantao.period,
-        usar_valor_informado: false,
-      });
-      novos.push({
+      const registro = {
         date: plantao.date,
         doctor_id: medico?.id || '',
         doctor_name: doctorName,
         hospital: hospitalNome,
         shift_type: plantao.shift_type,
         period: plantao.period,
-        value: cotacao.value,
-        status: 'Realizado',
-        notes: plantao.notes,
-      });
+      };
+      const chavePlantao = chave(registro);
+      chavesDaPlanilha.add(chavePlantao);
+
+      const existentesDoDia = porChave.get(chavePlantao) || [];
+      if (!existentesDoDia.length) {
+        const cotacao = quoteShift(contexto, { ...registro, usar_valor_informado: false });
+        novos.push({ ...registro, value: cotacao.value, status: 'Realizado', notes: plantao.notes });
+        continue;
+      }
+
+      // Já existe no app: atualiza esse registo e apaga cópias que a própria importação criou antes.
+      const principal = existentesDoDia.find((item) => !daPlanilha(item)) || existentesDoDia[0];
+      for (const copia of existentesDoDia) {
+        if (copia.id !== principal.id && daPlanilha(copia) && copia.status !== 'Pago') aApagar.push(copia.id);
+      }
+      if (principal.status === 'Pago') {
+        ignorados += 1;
+        continue;
+      }
+
+      const mudancas = {};
+      if (daPlanilha(principal)) {
+        const cotacao = quoteShift(contexto, { ...registro, usar_valor_informado: false });
+        if (principal.period !== plantao.period) mudancas.period = plantao.period;
+        if (principal.value !== cotacao.value) mudancas.value = cotacao.value;
+        if (principal.notes !== plantao.notes) mudancas.notes = plantao.notes;
+      } else if (!principal.doctor_id && registro.doctor_id) {
+        mudancas.doctor_id = registro.doctor_id;
+      }
+      if (!Object.keys(mudancas).length) {
+        ignorados += 1;
+        continue;
+      }
+      atualizacoes.push({ id: principal.id, ...mudancas });
+      atualizados += 1;
     }
 
     for (let i = 0; i < novos.length; i += 100) {
       await base44.entities.Shift.bulkCreate(novos.slice(i, i + 100));
     }
+    for (let i = 0; i < atualizacoes.length; i += 100) {
+      await base44.entities.Shift.bulkUpdate(atualizacoes.slice(i, i + 100));
+    }
 
     // Mantém a lista fiel à planilha: apaga apenas importações anteriores que saíram
     // da escala no mesmo dia (nunca plantões já pagos nem os editados manualmente).
     const datasNaPlanilha = new Set(encontrados.map((p) => dataIso(p.date)));
-    const aRemover = existentes.filter(
-      (registro) =>
-        String(registro.notes || '').startsWith('Escala Google') &&
+    for (const registro of existentes) {
+      if (
+        daPlanilha(registro) &&
         registro.status !== 'Pago' &&
         datasNaPlanilha.has(dataIso(registro.date)) &&
         !chavesDaPlanilha.has(chave(registro))
-    );
-    if (aRemover.length) {
-      await base44.entities.Shift.deleteMany({ id: { $in: aRemover.map((registro) => registro.id) } });
+      ) {
+        aApagar.push(registro.id);
+      }
+    }
+
+    const idsApagar = [...new Set(aApagar)];
+    if (idsApagar.length) {
+      await base44.entities.Shift.deleteMany({ id: { $in: idsApagar } });
     }
 
     return Response.json({
       hospital: hospitalNome,
       encontrados: encontrados.length,
       criados: novos.length,
-      removidos: aRemover.length,
+      atualizados,
+      removidos: idsApagar.length,
       ignorados,
       profissionais: [...profissionais],
       plantoes: novos.map((p) => ({ date: p.date, doctor_name: p.doctor_name, shift_type: p.shift_type, period: p.period, value: p.value })),

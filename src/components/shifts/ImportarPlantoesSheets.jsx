@@ -77,7 +77,7 @@ export default function ImportarPlantoesSheets({ isOpen, onClose, hospitals = []
             <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-xl p-3 space-y-1">
               <p className="flex items-center gap-2 text-sm font-bold text-green-800 dark:text-green-300">
                 <CheckCircle2 className="w-4 h-4" />
-                {resultado.criados} plantões criados · {resultado.ignorados} já existiam
+                {resultado.criados} criados · {resultado.atualizados || 0} atualizados · {resultado.removidos || 0} duplicados removidos
               </p>
               <p className="text-xs text-green-700 dark:text-green-400">
                 {resultado.encontrados} plantões na escala, em {resultado.hospital}
