@@ -134,6 +134,7 @@ export default function Shifts() {
       queryClient.invalidateQueries({ queryKey: ['finance'] });
       setIsModalOpen(false);
       showToast('Plantão registado!');
+      sincronizar();
     },
   });
 
@@ -144,6 +145,7 @@ export default function Shifts() {
       queryClient.invalidateQueries({ queryKey: ['finance'] });
       setIsModalOpen(false);
       showToast(`${Array.isArray(result) ? result.length : 'Vários'} plantões criados!`);
+      sincronizar();
     },
   });
 
@@ -153,6 +155,7 @@ export default function Shifts() {
       queryClient.invalidateQueries({ queryKey: ['shifts'] });
       queryClient.invalidateQueries({ queryKey: ['finance'] });
       showToast('Plantão atualizado!');
+      sincronizar();
     },
   });
 
@@ -163,6 +166,7 @@ export default function Shifts() {
       queryClient.invalidateQueries({ queryKey: ['finance'] });
       setDeleteConfirmation({ isOpen: false, id: '', name: '' });
       showToast('Plantão removido!');
+      sincronizar();
     },
   });
 
@@ -205,6 +209,7 @@ export default function Shifts() {
       } else {
         showToast(`${result.successful} plantões removidos!`);
       }
+      sincronizar();
     },
   });
 

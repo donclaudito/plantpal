@@ -372,13 +372,20 @@ export default async function (req) {
     }
 
     const inicio = dataNoFuso(-30);
-    const fim = dataNoFuso(240);
+    const limite = dataNoFuso(730);
 
     const [shiftsBrutos, cirurgias, vinculos] = await Promise.all([
-      listar(base44, 'Shift', { date: { $gte: inicio, $lte: fim } }),
-      listar(base44, 'Procedimento', { tipo: 'Cirurgia', data: { $gte: inicio, $lte: fim } }),
+      listar(base44, 'Shift', { date: { $gte: inicio } }),
+      listar(base44, 'Procedimento', { tipo: 'Cirurgia', data: { $gte: inicio } }),
       listar(base44, 'CalendarSync', {}, 1000),
     ]);
+
+    // A agenda cobre todos os plantões e cirurgias registados (até dois anos à frente)
+    const maisRecente = [...shiftsBrutos.map((s) => s.date), ...cirurgias.map((c) => c.data)]
+      .filter(Boolean)
+      .sort()
+      .pop();
+    const fim = maisRecente && maisRecente < limite ? maisRecente : limite;
 
     const mapa = new Map(vinculos.map((v) => [`${v.record_type}:${v.record_id}`, v]));
 
