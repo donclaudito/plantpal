@@ -16,10 +16,59 @@ export const chaveConsulta = (doctorName, hospital, data) =>
 
 export const rotuloConsulta = (shiftType) => `Consultas · ${String(shiftType || '').trim()}`.trim();
 
-// Liga cada plantão de consultas ao procedimento que o representa no faturamento.
-export function casarConsultas(shifts = [], procedimentos = []) {
+// Período guardado na descrição do procedimento ("Consultas · DIURNO MANHÃ").
+export const periodoDoProcedimento = (procedimento) => {
+  const descricao = String(procedimento?.descricao || '').trim();
+  const encontrado = descricao.match(/^consultas?\b[\s·:\-–]*(.*)$/i);
+  return (encontrado ? encontrado[1] : '').trim();
+};
+
+const totalProcedimento = (procedimento) =>
+  (Number(procedimento?.quantidade) || 0) * (Number(procedimento?.valor) || 0);
+
+// Só manhã e tarde identificam períodos diferentes no mesmo dia; os restantes
+// rótulos (CONSULTAS, DIURNO, ESPECIAL…) descrevem o mesmo atendimento.
+const periodoEspecifico = (periodo) => {
+  const nome = normalizeName(periodo);
+  if (nome.includes('MANHA')) return 'MANHA';
+  if (nome.includes('TARDE')) return 'TARDE';
+  return '';
+};
+
+const mesmoAtendimento = (a, b) => {
+  const periodoA = periodoEspecifico(periodoDoProcedimento(a));
+  const periodoB = periodoEspecifico(periodoDoProcedimento(b));
+  return !periodoA || !periodoB || periodoA === periodoB;
+};
+
+// Registos repetidos do mesmo atendimento (médico, hospital e data) ficam num só:
+// prevalece o que tem valores preenchidos e, entre iguais, o mais recente.
+export function deduplicarConsultas(procedimentos = []) {
   const grupos = new Map();
   for (const procedimento of procedimentos) {
+    const chave = chaveConsulta(procedimento.doctor_name, procedimento.hospital_name, procedimento.data);
+    if (!grupos.has(chave)) grupos.set(chave, []);
+    grupos.get(chave).push(procedimento);
+  }
+  const unicos = [];
+  for (const grupo of grupos.values()) {
+    const ordenado = [...grupo].sort((a, b) =>
+      totalProcedimento(b) - totalProcedimento(a) || momentoDoRegisto(b) - momentoDoRegisto(a));
+    const mantidos = [];
+    for (const procedimento of ordenado) {
+      if (mantidos.some(mantido => mesmoAtendimento(mantido, procedimento))) continue;
+      mantidos.push(procedimento);
+    }
+    unicos.push(...mantidos);
+  }
+  return unicos;
+}
+
+// Liga cada plantão de consultas ao procedimento que o representa no faturamento.
+export function casarConsultas(shifts = [], procedimentos = []) {
+  const unicos = deduplicarConsultas(procedimentos);
+  const grupos = new Map();
+  for (const procedimento of unicos) {
     const chave = chaveConsulta(procedimento.doctor_name, procedimento.hospital_name, procedimento.data);
     if (!grupos.has(chave)) grupos.set(chave, []);
     grupos.get(chave).push(procedimento);
@@ -33,9 +82,18 @@ export function casarConsultas(shifts = [], procedimentos = []) {
 
   for (const shift of ordenados) {
     const candidatos = grupos.get(chaveConsulta(shift.doctor_name, shift.hospital, shift.date)) || [];
-    const rotulo = rotuloConsulta(shift.shift_type);
-    const procedimento = candidatos.find(p => !usados.has(p.id) && (p.descricao || '').trim() === rotulo)
-      || candidatos.find(p => !usados.has(p.id) && (!p.descricao || p.descricao === '-'));
+    const periodo = String(shift.shift_type || '').trim();
+    const restantes = candidatos.filter(p => !usados.has(p.id));
+    const mesmoPeriodo = (procedimento) =>
+      normalizeName(periodoDoProcedimento(procedimento)) === normalizeName(periodo);
+    const generico = (procedimento) => !periodoEspecifico(periodoDoProcedimento(procedimento));
+    // Um só registo no dia é sempre o mesmo atendimento; com manhã e tarde,
+    // cada plantão fica com o seu período.
+    const procedimento = periodo
+      ? restantes.find(mesmoPeriodo)
+        || restantes.find(generico)
+        || (restantes.length === 1 ? restantes[0] : undefined)
+      : restantes[0];
     if (procedimento) {
       usados.add(procedimento.id);
       pares.push({ shift, procedimento });
@@ -47,22 +105,24 @@ export function casarConsultas(shifts = [], procedimentos = []) {
   return {
     pares,
     plantoesSemProcedimento,
-    procedimentosSemPlantao: procedimentos.filter(p => !usados.has(p.id)),
+    procedimentosSemPlantao: unicos.filter(p => !usados.has(p.id)),
   };
 }
 
-export const linhaDoProcedimento = (procedimento) => {
-  const quantidade = Number(procedimento.quantidade) || 0;
-  const valor = Number(procedimento.valor) || 0;
+// O procedimento manda nos valores; se estiver a zeros, aproveita o que o plantão tem.
+export const linhaDoProcedimento = (procedimento, shift = null) => {
+  const quantidade = Number(procedimento.quantidade) || Number(shift?.quantidade_consultas) || 0;
+  const valor = Number(procedimento.valor) || Number(shift?.valor_consulta) || 0;
   return {
-    doctor_name: procedimento.doctor_name,
-    hospital: procedimento.hospital_name,
+    doctor_name: procedimento.doctor_name || shift?.doctor_name,
+    hospital: procedimento.hospital_name || shift?.hospital,
+    shift_type: String(shift?.shift_type || periodoDoProcedimento(procedimento) || '').trim(),
     period: 'consultas',
     count: 1,
     quantidade_consultas: quantidade,
     valor_consulta: valor,
     sum_value: money(quantidade * valor),
-    date: procedimento.data,
+    date: procedimento.data || shift?.date,
   };
 };
 

@@ -84,8 +84,8 @@ export default async function(req) {
     // para que nenhum período desapareça do relatório.
     const { pares, plantoesSemProcedimento, procedimentosSemPlantao } = casarConsultas(plantoesConsulta, consultas);
     const consultaRows = [
-      ...pares.map(({ procedimento }) => linhaDoProcedimento(procedimento)),
-      ...procedimentosSemPlantao.map(linhaDoProcedimento),
+      ...pares.map(({ shift, procedimento }) => linhaDoProcedimento(procedimento, shift)),
+      ...procedimentosSemPlantao.map(procedimento => linhaDoProcedimento(procedimento)),
       ...plantoesSemProcedimento.map(linhaDoPlantao),
     ];
     const summary = summarizeShifts(context, [...estimated.rows, ...actual.rows.map(row => ({ ...row, period: row.period || 'consultas', usar_valor_informado: true })), ...consultaRows], allMonths, surgeries.rows);
