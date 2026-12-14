@@ -24,6 +24,8 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
               <tr>
                 <th className="px-6 py-4 text-left text-xs font-black text-slate-600 uppercase">Mês</th>
                 <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Plantões</th>
+                <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Consultas</th>
+                <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Ambulatórios</th>
                 <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Valor Plantões</th>
                 <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Cirurgias</th>
                 <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Valor Cirurgias</th>
@@ -35,6 +37,8 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
                 <tr key={row.mes} className={row.mes === selectedMonth ? 'bg-blue-50' : 'hover:bg-slate-50'}>
                   <td className="px-6 py-4 text-sm font-bold text-slate-900">{formatMonthLabel(row.mes)}</td>
                   <td className="px-6 py-4 text-sm text-right text-slate-600">{row.plantoes}</td>
+                  <td className="px-6 py-4 text-sm text-right text-slate-600">{row.consultas}</td>
+                  <td className="px-6 py-4 text-sm text-right text-slate-600">{row.ambulatorios}</td>
                   <td className="px-6 py-4 text-sm text-right text-slate-700">{brl(row.valorPlantoes)}</td>
                   <td className="px-6 py-4 text-sm text-right text-slate-600">{row.cirurgias}</td>
                   <td className="px-6 py-4 text-sm text-right text-slate-700">{brl(row.valorCirurgias)}</td>
@@ -48,6 +52,8 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
               <tr>
                 <td className="px-6 py-4 text-sm font-black text-slate-900 uppercase">Total</td>
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{totais.plantoes}</td>
+                <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{totais.consultas}</td>
+                <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{totais.ambulatorios}</td>
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{brl(totais.valorPlantoes)}</td>
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{totais.cirurgias}</td>
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{brl(totais.valorCirurgias)}</td>

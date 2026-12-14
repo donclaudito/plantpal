@@ -115,11 +115,11 @@ export default function Relatorios() {
     csv += `Hospital: ${selectedHospital === 'all' ? 'Todos' : selectedHospital}\n\n`;
 
     csv += '--- GANHOS POR MÊS ---\n';
-    csv += 'Mês,Plantões,Valor Plantões,Cirurgias,Valor Cirurgias,Total\n';
+    csv += 'Mês,Plantões,Consultas,Ambulatórios,Valor Plantões,Cirurgias,Valor Cirurgias,Total\n';
     resumo.rows.forEach((row) => {
-      csv += `"${formatMonthLabel(row.mes)}",${row.plantoes},${row.valorPlantoes.toFixed(2)},${row.cirurgias},${row.valorCirurgias.toFixed(2)},${(row.valorPlantoes + row.valorCirurgias).toFixed(2)}\n`;
+      csv += `"${formatMonthLabel(row.mes)}",${row.plantoes},${row.consultas},${row.ambulatorios},${row.valorPlantoes.toFixed(2)},${row.cirurgias},${row.valorCirurgias.toFixed(2)},${(row.valorPlantoes + row.valorCirurgias).toFixed(2)}\n`;
     });
-    csv += `"TOTAL",${resumo.totais.plantoes},${resumo.totais.valorPlantoes.toFixed(2)},${resumo.totais.cirurgias},${resumo.totais.valorCirurgias.toFixed(2)},${resumo.totalGeral.toFixed(2)}\n`;
+    csv += `"TOTAL",${resumo.totais.plantoes},${resumo.totais.consultas},${resumo.totais.ambulatorios},${resumo.totais.valorPlantoes.toFixed(2)},${resumo.totais.cirurgias},${resumo.totais.valorCirurgias.toFixed(2)},${resumo.totalGeral.toFixed(2)}\n`;
 
     if (mesSelecionado) {
       csv += '\n--- POR HOSPITAL ---\n';
@@ -188,6 +188,8 @@ export default function Relatorios() {
 
       <RelatorioTotais
         plantoes={{ quantidade: totaisDoMes.plantoes, valor: totaisDoMes.valorPlantoes }}
+        consultas={{ quantidade: totaisDoMes.consultas }}
+        ambulatorios={{ quantidade: totaisDoMes.ambulatorios }}
         cirurgias={{ quantidade: totaisDoMes.cirurgias, valor: totaisDoMes.valorCirurgias }}
         total={totaisDoMes.valorPlantoes + totaisDoMes.valorCirurgias}
         periodo={periodoLabel}
