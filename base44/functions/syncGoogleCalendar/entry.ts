@@ -286,6 +286,70 @@ const dataDoEvento = (evento) => {
   }).format(new Date(evento.start.dateTime));
 };
 
+// Identidade do plantão: médico, hospital, tipo e período no mesmo dia
+const chaveDoPlantao = (shift) =>
+  [
+    shift.date,
+    normalizar(shift.hospital),
+    normalizar(shift.doctor_name),
+    normalizar(shift.shift_type),
+    normalizar(shift.period),
+  ].join('|');
+
+const chaveDoEvento = (evento) => {
+  const dia = dataDoEvento(evento);
+  if (!dia) return null;
+  const linhas = String(evento.description || '').split('\n');
+  const campo = (rotulo) => {
+    const linha = linhas.find((l) => l.startsWith(rotulo));
+    return linha ? normalizar(linha.slice(rotulo.length)) : '';
+  };
+  return [dia, campo('Hospital:'), campo('Médico:'), campo('Tipo:'), campo('Período:')].join('|');
+};
+
+const preferirPlantao = (atual, novo, mapa) => {
+  const vinculadoAtual = mapa.has(`Shift:${atual.id}`);
+  const vinculadoNovo = mapa.has(`Shift:${novo.id}`);
+  if (vinculadoAtual !== vinculadoNovo) return vinculadoAtual ? atual : novo;
+  const valorAtual = Number(atual.value) || 0;
+  const valorNovo = Number(novo.value) || 0;
+  if (valorAtual !== valorNovo) return valorAtual > valorNovo ? atual : novo;
+  return String(atual.created_date || '') <= String(novo.created_date || '') ? atual : novo;
+};
+
+// Eventos de plantão que o próprio app criou na agenda
+const listarEventosPlantao = async (accessToken, inicio, fim) => {
+  const eventos = [];
+  let pageToken = null;
+
+  do {
+    const params = new URLSearchParams({
+      timeMin: `${inicio}T00:00:00-03:00`,
+      timeMax: `${fim}T23:59:59-03:00`,
+      maxResults: '2500',
+      singleEvents: 'true',
+      fields: 'items(id,summary,description,start,status),nextPageToken',
+    });
+    if (pageToken) params.set('pageToken', pageToken);
+
+    const resposta = await fetchGoogle(`${API}?${params.toString()}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!resposta.ok) throw await erroDoGoogle(resposta);
+
+    const dados = await resposta.json();
+    for (const evento of dados.items || []) {
+      if (evento.status === 'cancelled') continue;
+      if (!String(evento.summary || '').startsWith('Plantão')) continue;
+      if (!String(evento.description || '').includes('Sincronizado pelo PlantPal')) continue;
+      eventos.push(evento);
+    }
+    pageToken = dados.nextPageToken || null;
+  } while (pageToken);
+
+  return eventos;
+};
+
 export default async function (req) {
   try {
     const base44 = createClientFromRequest(req);
@@ -310,13 +374,22 @@ export default async function (req) {
     const inicio = dataNoFuso(-30);
     const fim = dataNoFuso(240);
 
-    const [shifts, cirurgias, vinculos] = await Promise.all([
+    const [shiftsBrutos, cirurgias, vinculos] = await Promise.all([
       listar(base44, 'Shift', { date: { $gte: inicio, $lte: fim } }),
       listar(base44, 'Procedimento', { tipo: 'Cirurgia', data: { $gte: inicio, $lte: fim } }),
       listar(base44, 'CalendarSync', {}, 1000),
     ]);
 
     const mapa = new Map(vinculos.map((v) => [`${v.record_type}:${v.record_id}`, v]));
+
+    // O mesmo plantão pode estar registado mais de uma vez: só um evento o representa
+    const porConteudo = new Map();
+    for (const shift of shiftsBrutos.filter((s) => s.date)) {
+      const chave = chaveDoPlantao(shift);
+      const atual = porConteudo.get(chave);
+      porConteudo.set(chave, atual ? preferirPlantao(atual, shift, mapa) : shift);
+    }
+    const shifts = [...porConteudo.values()];
 
     // Sincronizações simultâneas podem deixar mais de um vínculo por registo:
     // mantém o mais antigo e apaga os eventos extra no Google
@@ -343,6 +416,20 @@ export default async function (req) {
       accessToken,
       [...mapa.values()].map((v) => v.google_event_id)
     );
+
+    // Eventos de plantão que já estão no Google sem vínculo no app: são reaproveitados
+    // em vez de criar outro evento igual (era daqui que vinham as duplicidades)
+    const eventosPlantao = await listarEventosPlantao(accessToken, inicio, fim);
+    const vinculados = new Set([...mapa.values()].map((v) => v.google_event_id).filter(Boolean));
+    const livres = new Map();
+    for (const evento of eventosPlantao) {
+      if (vinculados.has(evento.id)) continue;
+      const chave = chaveDoEvento(evento);
+      if (!chave) continue;
+      const lista = livres.get(chave) || [];
+      lista.push(evento);
+      livres.set(chave, lista);
+    }
 
     const gravarVinculo = async (tipo, recordId, eventoId, data, marca) => {
       const chave = `${tipo}:${recordId}`;
@@ -407,6 +494,13 @@ export default async function (req) {
       }
 
       if (!vinculo) {
+        const reaproveitado = (livres.get(chaveDoPlantao(shift)) || []).shift();
+        if (reaproveitado) {
+          const evento = await salvarEvento(accessToken, reaproveitado.id, eventoDoPlantao(shift));
+          await gravarVinculo('Shift', shift.id, evento.id, shift.date, marca);
+          feito.updated += 1;
+          return feito;
+        }
         const criado = await salvarEvento(accessToken, null, eventoDoPlantao(shift));
         await gravarVinculo('Shift', shift.id, criado.id, shift.date, marca);
         feito.created += 1;
@@ -460,6 +554,18 @@ export default async function (req) {
       sincronizarPlantao
     );
     for (const feito of resultadosPlantoes) somar(contadoresPlantoes, feito);
+
+    // Sobras: eventos de plantão que continuam sem vínculo e que já têm um evento
+    // correspondente no app são cópias antigas e saem da agenda
+    const chavesComPlantao = new Set(shifts.map(chaveDoPlantao));
+    const sobras = [...livres.entries()]
+      .filter(([chave]) => chavesComPlantao.has(chave))
+      .flatMap(([, lista]) => lista);
+
+    await emParalelo(sobras, 4, async (evento) => {
+      await removerEvento(accessToken, evento.id);
+      contadoresPlantoes.removed += 1;
+    });
 
     const sincronizarCirurgia = async (cirurgia) => {
       const feito = { created: 0, updated: 0, removed: 0, pulled: 0 };
