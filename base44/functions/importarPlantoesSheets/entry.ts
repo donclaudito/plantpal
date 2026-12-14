@@ -1,7 +1,9 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
 import { loadPricing, quoteShift, readPages, normalizeName, hospitalKey } from '../../shared/shiftPricing.ts';
 
-const SHEET_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSSMUi8NwiPta8Au6fINivc4XmQKQJ_P_u7G-LPzOlA05JO_jYxjSZAxhZa0KvnSg/pub?gid=33289472&single=true&output=csv';
+// Exportação direta da aba atual da planilha. A versão "publicar na web" fica
+// congelada no momento em que foi publicada e por isso não trazia os meses novos.
+const SHEET_URL = 'https://docs.google.com/spreadsheets/d/1WtB8B7Lg9u1R8cJ_rHVKegJQ5emQ-9Sn/export?format=csv&gid=2067775749';
 
 const MESES = {
   JANEIRO: 1, FEVEREIRO: 2, MARCO: 3, ABRIL: 4, MAIO: 5, JUNHO: 6,
