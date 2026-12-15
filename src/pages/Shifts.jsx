@@ -20,7 +20,7 @@ import Toast from '@/components/common/Toast';
 import { normalizarHospital, normalizarNome } from '@/lib/shiftFilters';
 import { equivalenteDozeHoras, formatarHoras, detalharHoras } from '@/lib/shiftHours';
 import { proximoPlantao, ordemDoTurno } from '@/lib/proximoPlantao';
-import { MEDICO_PADRAO } from '@/lib/defaultDoctor';
+import { MEDICO_PADRAO, medicoDoUsuario } from '@/lib/defaultDoctor';
 import useCalendarSync from '@/lib/useCalendarSync';
 
 const monthNames = [
@@ -126,6 +126,16 @@ export default function Shifts() {
     staleTime: 1000 * 60 * 30,
     cacheTime: 1000 * 60 * 60,
   });
+
+  // Ao abrir a agenda, o filtro de médico passa a ser o do utilizador com sessão
+  // iniciada, para o calendário e os avisos mostrarem só os seus plantões.
+  const filtroPessoalAplicado = React.useRef(false);
+  React.useEffect(() => {
+    if (filtroPessoalAplicado.current || !user || doctors.length === 0) return;
+    filtroPessoalAplicado.current = true;
+    const proprio = medicoDoUsuario(user, doctors);
+    if (proprio) setFilterDoctor(proprio);
+  }, [user, doctors]);
 
   const createShiftMutation = useMutation({
     mutationFn: (data) => base44.entities.Shift.create(data),
@@ -323,6 +333,12 @@ export default function Shifts() {
     }).sort((a, b) => b.date.localeCompare(a.date));
   }, [shifts, currentMonth, currentYear, filterDoctor, filterSpecialty, filterWeek, filterHospital, filterDuracao, filterTipo, filterPagamento]);
 
+  const filteredSurgeries = useMemo(() => {
+    if (!filterDoctor || filterDoctor === 'TODOS') return cirurgias;
+    const medico = normalizarNome(filterDoctor);
+    return cirurgias.filter((c) => normalizarNome(c.doctor_name) === medico);
+  }, [cirurgias, filterDoctor]);
+
   const tiposDePlantao = useMemo(() => {
     const tipos = new Set(shifts.map(s => (s.shift_type || '').trim()).filter(Boolean));
     return Array.from(tipos).sort((a, b) => a.localeCompare(b, 'pt'));
@@ -431,7 +447,7 @@ export default function Shifts() {
   const nextShift = upcomingShifts[0];
 
   const ultimoPlantaoDeHoje = [...todayShifts].sort((a, b) => ordemDoTurno(a) - ordemDoTurno(b)).pop();
-  const proximoDoDia = ultimoPlantaoDeHoje ? proximoPlantao(shifts, ultimoPlantaoDeHoje) : null;
+  const proximoDoDia = ultimoPlantaoDeHoje ? proximoPlantao(filteredShifts, ultimoPlantaoDeHoje) : null;
   const proximoDoDetalhe = viewDetailsShift ? proximoPlantao(shifts, viewDetailsShift) : null;
 
   const isViewer = user?.role === 'viewer';
@@ -732,7 +748,7 @@ export default function Shifts() {
         onToggleSelect={isViewer ? null : toggleSelectShift}
         onToggleSelectAll={isViewer ? null : toggleSelectAll}
         onViewShiftDetails={(shift) => setViewDetailsShift(shift)}
-        surgeries={cirurgias}
+        surgeries={filteredSurgeries}
         onDeleteSurgery={handleDeleteSurgery}
         onUpdateSurgeryDate={handleUpdateSurgeryDate}
         onViewSurgery={setViewSurgery}
