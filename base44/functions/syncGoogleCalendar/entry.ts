@@ -12,6 +12,17 @@ const normalizar = (valor) =>
     .toUpperCase()
     .trim();
 
+// Médico do utilizador com sessão iniciada: nome completo igual ou primeiro nome único
+const nomeDoMedicoDoUsuario = (user, doutores) => {
+  const nome = normalizar(user?.full_name);
+  if (!nome) return null;
+  const exato = doutores.find((doutor) => normalizar(doutor.full_name) === nome);
+  if (exato) return exato.full_name;
+  const primeiro = nome.split(' ')[0];
+  const mesmoPrimeiro = doutores.filter((doutor) => normalizar(doutor.full_name).split(' ')[0] === primeiro);
+  return mesmoPrimeiro.length === 1 ? mesmoPrimeiro[0].full_name : null;
+};
+
 const dataNoFuso = (deslocamentoDias = 0) => {
   const alvo = new Date(Date.now() + deslocamentoDias * 86400000);
   return new Intl.DateTimeFormat('en-CA', {
@@ -374,11 +385,20 @@ export default async function (req) {
     const inicio = dataNoFuso(-30);
     const limite = dataNoFuso(730);
 
-    const [shiftsBrutos, cirurgias, vinculos] = await Promise.all([
+    const [shiftsBrutos, cirurgiasBrutas, vinculos, doutores] = await Promise.all([
       listar(base44, 'Shift', { date: { $gte: inicio } }),
       listar(base44, 'Procedimento', { tipo: 'Cirurgia', data: { $gte: inicio } }),
       listar(base44, 'CalendarSync', {}, 1000),
+      listar(base44, 'Doctor', {}, 500),
     ]);
+
+    // A agenda do Google recebe só os compromissos do próprio médico: os dos
+    // restantes profissionais deixam de ser enviados e os eventos antigos saem.
+    const meuNome = nomeDoMedicoDoUsuario(user, doutores);
+    const apenasMeus = (lista, campo) =>
+      meuNome ? lista.filter((item) => normalizar(item[campo]) === normalizar(meuNome)) : lista;
+
+    const cirurgias = apenasMeus(cirurgiasBrutas, 'doctor_name');
 
     // A agenda cobre todos os plantões e cirurgias registados (até dois anos à frente)
     const maisRecente = [...shiftsBrutos.map((s) => s.date), ...cirurgias.map((c) => c.data)]
@@ -396,7 +416,7 @@ export default async function (req) {
       const atual = porConteudo.get(chave);
       porConteudo.set(chave, atual ? preferirPlantao(atual, shift, mapa) : shift);
     }
-    const shifts = [...porConteudo.values()];
+    const shifts = apenasMeus([...porConteudo.values()], 'doctor_name');
 
     // Sincronizações simultâneas podem deixar mais de um vínculo por registo:
     // mantém o mais antigo e apaga os eventos extra no Google
