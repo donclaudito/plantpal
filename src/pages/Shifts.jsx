@@ -127,15 +127,18 @@ export default function Shifts() {
     cacheTime: 1000 * 60 * 60,
   });
 
+  // Médico do utilizador com sessão iniciada e filtro "só os meus".
+  const meuMedico = useMemo(() => medicoDoUsuario(user, doctors), [user, doctors]);
+  const soMeus = !!meuMedico && normalizarNome(filterDoctor) === normalizarNome(meuMedico);
+
   // Ao abrir a agenda, o filtro de médico passa a ser o do utilizador com sessão
   // iniciada, para o calendário e os avisos mostrarem só os seus plantões.
   const filtroPessoalAplicado = React.useRef(false);
   React.useEffect(() => {
-    if (filtroPessoalAplicado.current || !user || doctors.length === 0) return;
+    if (filtroPessoalAplicado.current || !meuMedico) return;
     filtroPessoalAplicado.current = true;
-    const proprio = medicoDoUsuario(user, doctors);
-    if (proprio) setFilterDoctor(proprio);
-  }, [user, doctors]);
+    setFilterDoctor(meuMedico);
+  }, [meuMedico]);
 
   const createShiftMutation = useMutation({
     mutationFn: (data) => base44.entities.Shift.create(data),
@@ -627,6 +630,27 @@ export default function Shifts() {
               </button>
             ))}
           </div>
+
+          {meuMedico && (
+            <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 w-fit">
+              {[
+                { valor: meuMedico, rotulo: 'Só os meus' },
+                { valor: 'TODOS', rotulo: 'Todos' },
+              ].map(opcao => (
+                <button
+                  key={opcao.rotulo}
+                  onClick={() => setFilterDoctor(opcao.valor)}
+                  className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-colors ${
+                    (opcao.valor === 'TODOS' ? !soMeus : soMeus)
+                      ? 'bg-blue-600 text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {opcao.rotulo}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="flex gap-2 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 w-fit">
             <div className="p-2 text-slate-400 dark:text-slate-500"><Filter size={16}/></div>
