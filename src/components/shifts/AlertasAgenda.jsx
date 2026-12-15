@@ -1,13 +1,17 @@
 import React, { useState } from 'react';
 import { Bell, X } from 'lucide-react';
 import { dataHoje, formatarDataCurta } from '@/lib/shiftConflicts';
+import { normalizarNome } from '@/lib/shiftFilters';
 
-export default function AlertasAgenda({ shifts = [], cirurgiasHoje = [] }) {
+export default function AlertasAgenda({ shifts = [], cirurgiasHoje = [], medico = 'TODOS' }) {
   const [fechado, setFechado] = useState(false);
   const hoje = dataHoje();
-  const plantoesHoje = shifts.filter(shift => shift.date === hoje && shift.status !== 'Cancelado');
+  const doMedico = (registo) =>
+    !medico || medico === 'TODOS' || normalizarNome(registo.doctor_name) === normalizarNome(medico);
+  const plantoesHoje = shifts.filter(shift => shift.date === hoje && shift.status !== 'Cancelado' && doMedico(shift));
+  const cirurgiasDoMedico = cirurgiasHoje.filter(doMedico);
 
-  const total = plantoesHoje.length + cirurgiasHoje.length;
+  const total = plantoesHoje.length + cirurgiasDoMedico.length;
   if (fechado || total === 0) return null;
 
   return (
@@ -23,7 +27,7 @@ export default function AlertasAgenda({ shifts = [], cirurgiasHoje = [] }) {
           <div>
             <h3 className="text-sm font-black uppercase tracking-widest text-slate-800 dark:text-white">Avisos da agenda</h3>
             <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
-              Hoje, {formatarDataCurta(hoje)} • {plantoesHoje.length} plantão(ões) • {cirurgiasHoje.length} cirurgia(s)
+              Hoje, {formatarDataCurta(hoje)} • {plantoesHoje.length} plantão(ões) • {cirurgiasDoMedico.length} cirurgia(s)
             </p>
           </div>
         </div>
@@ -36,7 +40,7 @@ export default function AlertasAgenda({ shifts = [], cirurgiasHoje = [] }) {
         </button>
       </div>
 
-      {(plantoesHoje.length > 0 || cirurgiasHoje.length > 0) && (
+      {(plantoesHoje.length > 0 || cirurgiasDoMedico.length > 0) && (
         <div className="space-y-2">
           <p className="text-[11px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">Agendado para hoje</p>
           <div className="flex flex-wrap gap-2">
@@ -45,7 +49,7 @@ export default function AlertasAgenda({ shifts = [], cirurgiasHoje = [] }) {
                 Plantão • {shift.doctor_name} • {shift.hospital} • {shift.shift_type}
               </span>
             ))}
-            {cirurgiasHoje.map(cirurgia => (
+            {cirurgiasDoMedico.map(cirurgia => (
               <span key={cirurgia.id} className="px-3 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-900/30 text-rose-800 dark:text-rose-200 text-xs font-bold">
                 Cirurgia • {cirurgia.hospital_name}{cirurgia.paciente ? ` • ${cirurgia.paciente}` : ''}
               </span>

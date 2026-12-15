@@ -708,6 +708,7 @@ export default function Shifts() {
       <AlertasAgenda
         shifts={shifts}
         cirurgiasHoje={cirurgiasHoje}
+        medico={filterDoctor}
       />
 
       {sincronizando && (
