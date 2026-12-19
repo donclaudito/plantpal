@@ -1,37 +1,6 @@
 import React from 'react';
 import { Trash2, Check } from 'lucide-react';
-import { getHospitalColor } from '@/lib/hospitalColors';
-
-const getShiftTypeColor = (shiftType) => {
-  const type = (shiftType || '').toUpperCase();
-  if (type.includes('MANHÃ') || type.includes('MANHA')) {
-    return { bg: 'bg-yellow-200 dark:bg-yellow-600/40', border: 'border-yellow-500 dark:border-yellow-400' };
-  }
-  if (type.includes('TARDE')) {
-    return { bg: 'bg-orange-200 dark:bg-orange-600/40', border: 'border-orange-500 dark:border-orange-400' };
-  }
-  if (type.includes('DIURN')) {
-    return { bg: 'bg-teal-200 dark:bg-teal-600/40', border: 'border-teal-500 dark:border-teal-400' };
-  }
-  if (type.includes('NOTURN')) {
-    return { bg: 'bg-violet-200 dark:bg-violet-700/40', border: 'border-violet-500 dark:border-violet-400' };
-  }
-  if (type.includes('24')) {
-    return { bg: 'bg-rose-200 dark:bg-rose-700/40', border: 'border-rose-500 dark:border-rose-400' };
-  }
-  if (type.includes('CONSULTA')) {
-    return { bg: 'bg-emerald-200 dark:bg-emerald-700/40', border: 'border-emerald-500 dark:border-emerald-400' };
-  }
-  if (type.includes('CIRURGIA')) {
-    return { bg: 'bg-amber-200 dark:bg-amber-600/40', border: 'border-amber-500 dark:border-amber-400' };
-  }
-  if (type.includes('AMBULAT')) {
-    return type.includes('SUS') && !type.includes('CONVENIO')
-      ? { bg: 'bg-sky-200 dark:bg-sky-700/40', border: 'border-sky-500 dark:border-sky-400' }
-      : { bg: 'bg-violet-200 dark:bg-violet-700/40', border: 'border-violet-500 dark:border-violet-400' };
-  }
-  return { bg: 'bg-slate-200 dark:bg-slate-600/40', border: 'border-slate-400 dark:border-slate-500' };
-};
+import { corDoPlantao } from '@/lib/corDoPlantao';
 
 export function ordenarPlantoes(shifts = []) {
   return [...shifts].sort((a, b) => {
@@ -57,7 +26,7 @@ export default function CalendarShiftCard({
   compact = false,
 }) {
   const isPaid = shift.status === 'Pago';
-  const color = getHospitalColor(shift.hospital) || getShiftTypeColor(shift.shift_type);
+  const color = corDoPlantao(shift);
 
   return (
     <div
@@ -69,11 +38,9 @@ export default function CalendarShiftCard({
       }}
       className={`group relative rounded-xl transition-all hover:shadow-lg ${compact ? 'p-2 text-xs' : 'p-3'} ${
         !isViewer ? 'cursor-move' : 'cursor-pointer'
-      } ${isDragging ? 'opacity-50 scale-95' : ''} ${
-        isPaid
-          ? 'bg-green-100 dark:bg-green-900/30 border-2 border-green-400 dark:border-green-600'
-          : `${color.bg} border ${color.border}`
-      } ${isSelected ? 'ring-2 ring-blue-600 dark:ring-blue-400' : ''}`}
+      } ${isDragging ? 'opacity-50 scale-95' : ''} ${color.bg} border ${color.border} ${
+        isSelected ? 'ring-2 ring-blue-600 dark:ring-blue-400' : ''
+      }`}
     >
       <div className="font-black text-slate-800 dark:text-slate-200 truncate uppercase tracking-wide text-[10px]">
         {shift.doctor_name}
