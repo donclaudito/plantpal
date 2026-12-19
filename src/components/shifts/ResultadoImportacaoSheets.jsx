@@ -15,7 +15,8 @@ export default function ResultadoImportacaoSheets({ resultado, onAbrir }) {
         {resultado.encontrados} plantões na escala, em {resultado.hospital}
         {resultado.profissionais?.length ? ` · ${resultado.profissionais.length} profissionais` : ''}.
       </p>
-      {meses.length > 0 && <p className="text-sm font-semibold text-foreground">Mês da planilha: {meses.join(', ')}.</p>}
+      {meses.length > 0 && <p className="text-sm font-semibold text-foreground">Mês atualizado: {meses.join(', ')}.</p>}
+      {resultado.aviso && <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">{resultado.aviso}</p>}
       <button type="button" onClick={onAbrir} className="w-full rounded-lg bg-primary px-3 py-2 text-sm font-bold text-primary-foreground">
         Ver escala atualizada
       </button>

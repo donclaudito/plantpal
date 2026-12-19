@@ -270,16 +270,21 @@ export default async function (req) {
     const resposta = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
     if (!resposta.ok) return Response.json({ error: `Não foi possível ler a planilha (${resposta.status}).` }, { status: 502 });
 
-    const { plantoes, naoReconhecidos } = extrairPlantoes(lerCsv(await resposta.text()));
-    if (!plantoes.length) return Response.json({ error: `Nenhum plantão encontrado na aba de ${rotuloMes(mesSolicitado)}.` }, { status: 400 });
-    const meses = [...new Set(plantoes.map((p) => p.date.slice(0, 7)))].sort().reverse();
-    if (meses.some((mesPlanilha) => mesPlanilha !== mesSolicitado)) {
-      return Response.json({
-        error: `A aba da planilha está identificada como ${meses.map(rotuloMes).join(', ')}, mas a agenda solicita ${rotuloMes(mesSolicitado)}. Nenhum plantão foi alterado. Confira o ano da planilha ou selecione o mês e ano correspondentes na agenda.`,
-        mesSolicitado,
-        meses,
-      }, { status: 409 });
-    }
+    const lidos = extrairPlantoes(lerCsv(await resposta.text()));
+    const naoReconhecidos = lidos.naoReconhecidos;
+    if (!lidos.plantoes.length) return Response.json({ error: `Nenhum plantão encontrado na aba de ${rotuloMes(mesSolicitado)}.` }, { status: 400 });
+
+    // A aba do mês é a fonte da escala: os dias da planilha passam a pertencer ao mês e
+    // ano escolhidos na agenda, mesmo que o rótulo da aba traga outro ano.
+    const mesesAba = [...new Set(lidos.plantoes.map((p) => p.date.slice(0, 7)))].sort().reverse();
+    const diasNoMes = new Date(Date.UTC(Number(mesSolicitado.slice(0, 4)), numeroMes, 0)).getUTCDate();
+    const plantoes = lidos.plantoes
+      .filter((p) => Number(p.date.slice(8, 10)) <= diasNoMes)
+      .map((p) => ({ ...p, date: `${mesSolicitado}-${p.date.slice(8, 10)}` }));
+    const meses = [mesSolicitado];
+    const aviso = mesesAba.some((m) => m !== mesSolicitado)
+      ? `A aba da planilha está identificada como ${mesesAba.map(rotuloMes).join(', ')}; os plantões foram gravados em ${rotuloMes(mesSolicitado)}, como escolhido na agenda.`
+      : null;
 
     const contexto = await loadPricing(base44);
     const hospitalNome = contexto.hospitals.find((h) => hospitalKey(h.name) === hospitalKey(hospital))?.name
@@ -402,6 +407,7 @@ export default async function (req) {
     return Response.json({
       hospital: hospitalNome,
       meses,
+      aviso,
       encontrados: plantoes.length,
       criados: novos.length,
       atualizados,
