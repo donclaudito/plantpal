@@ -6,6 +6,7 @@ import { Download } from 'lucide-react';
 import { formatMonthLabel, monthKeyFromDate } from '@/lib/dateKeys';
 import { normalizarNome, normalizarHospital, opcoesMedicos, opcoesHospitais } from '@/lib/shiftFilters';
 import { resumirPorMes, resumoDoMes } from '@/lib/relatorioMensal';
+import { resumirDoFinanceiro } from '@/lib/relatorioFinanceiro';
 import RelatorioFiltros from '@/components/relatorios/RelatorioFiltros';
 import RelatorioTotais from '@/components/relatorios/RelatorioTotais';
 import GanhosMensais from '@/components/relatorios/GanhosMensais';
@@ -91,6 +92,21 @@ export default function Relatorios() {
 
   const reports = financialData?.reports || { totals: { bruto: 0, descontos: 0, liquido: 0, numShifts: 0 }, byHospital: [], byDoctor: [], byDoctorHospital: [] };
 
+  // Mesmo cálculo da página Finanças, agora para todos os meses de uma vez:
+  // é daqui que saem os valores de cada mês no relatório.
+  const { data: financeiroMensal, isPending: loadingFinanceiroMensal } = useQuery({
+    queryKey: ['finance', 'mensal', user?.email, selectedDoctor, selectedHospital],
+    queryFn: async () => (
+      await base44.functions.invoke('getShiftFinance', {
+        allMonths: true,
+        doctor: selectedDoctor,
+        hospital: selectedHospital,
+        period: 'all',
+      })
+    ).data,
+    enabled: !!user,
+  });
+
   const mesmoMedico = (nome) => selectedDoctor === 'all' || normalizarNome(nome) === normalizarNome(selectedDoctor);
   const mesmoHospital = (nome) => selectedHospital === 'all' || normalizarHospital(nome) === normalizarHospital(selectedHospital);
   const noMes = (data) => selectedMonth === 'all' || monthKeyFromDate(data) === selectedMonth;
@@ -121,10 +137,23 @@ export default function Relatorios() {
     [hospitals, shifts]
   );
 
-  const resumo = useMemo(
+  // Horas das consultas continuam a vir dos registos; os valores e as
+  // quantidades vêm do cálculo financeiro, para baterem com Finanças.
+  const resumoHoras = useMemo(
     () => resumirPorMes({ shifts: plantoesFiltrados, procedimentos: cirurgiasFiltradas, consultas: consultasFiltradas }),
     [plantoesFiltrados, cirurgiasFiltradas, consultasFiltradas]
   );
+
+  const resumo = useMemo(() => {
+    if (!financeiroMensal?.summary) return resumoHoras;
+    const base = resumirDoFinanceiro(financeiroMensal.summary);
+    const horasPorMes = new Map(resumoHoras.rows.map((row) => [row.mes, row.horasConsultas]));
+    return {
+      rows: base.rows.map((row) => ({ ...row, horasConsultas: horasPorMes.get(row.mes) || 0 })),
+      totais: { ...base.totais, horasConsultas: resumoHoras.totais.horasConsultas },
+      totalGeral: base.totalGeral,
+    };
+  }, [financeiroMensal, resumoHoras]);
 
   const totaisDoMes = resumoDoMes(resumo, selectedMonth);
 
@@ -134,9 +163,10 @@ export default function Relatorios() {
       ...cirurgias.map((p) => monthKeyFromDate(p.data)),
       ...consultas.map((p) => monthKeyFromDate(p.data)),
       ...(financialData?.availableMonths || []),
+      ...(financeiroMensal?.availableMonths || []),
     ]);
     return Array.from(chaves).filter(Boolean).sort().reverse();
-  }, [shifts, cirurgias, consultas, financialData]);
+  }, [shifts, cirurgias, consultas, financialData, financeiroMensal]);
 
   const periodoLabel = selectedMonth === 'all' ? 'todos os meses' : formatMonthLabel(selectedMonth);
 
@@ -180,7 +210,7 @@ export default function Relatorios() {
     link.click();
   };
 
-  if (!user || loadingShifts || loadingCirurgias || loadingConsultas) {
+  if (!user || loadingShifts || loadingCirurgias || loadingConsultas || loadingFinanceiroMensal) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center">

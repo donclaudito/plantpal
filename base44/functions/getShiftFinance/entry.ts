@@ -73,13 +73,16 @@ export default async function(req) {
       consultaQuery.$and.push({ hospital_name: { $in: nomes } });
     }
     const consultaShiftQuery = { $and: [...query.$and, { period: 'consultas' }] };
-    const [estimated, actual, surgeries, consultas, plantoesConsulta, dates] = await Promise.all([
-      client.entities.Shift.aggregate({ query: { $and: [...shiftQuery.$and, { usar_valor_informado: { $ne: true } }] }, groupBy, sum: ['value'] }),
-      client.entities.Shift.aggregate({ query: { $and: [...shiftQuery.$and, { usar_valor_informado: true }] }, groupBy: ['doctor_name', 'hospital', 'valor_bruto_informado', allMonths ? 'date' : 'period'], sum: ['value'] }),
+    const [estimated, actual, surgeries, consultas, plantoesConsulta, dates, plantoesCompletos] = await Promise.all([
+      // Com todos os meses, os plantões são lidos por inteiro e agrupados por
+      // mês no resumo: a agregação não aceita médico, hospital, período, tipo e data ao mesmo tempo.
+      allMonths ? { rows: [], truncated: false } : client.entities.Shift.aggregate({ query: { $and: [...shiftQuery.$and, { usar_valor_informado: { $ne: true } }] }, groupBy, sum: ['value'] }),
+      allMonths ? { rows: [], truncated: false } : client.entities.Shift.aggregate({ query: { $and: [...shiftQuery.$and, { usar_valor_informado: true }] }, groupBy: ['doctor_name', 'hospital', 'valor_bruto_informado', 'period'], sum: ['value'] }),
       wantsSurgeries ? client.entities.Procedimento.aggregate({ query: surgeryQuery, groupBy: ['doctor_name', 'hospital_name', ...(allMonths ? ['data'] : [])] }) : { rows: [], truncated: false },
       wantsConsultas ? readPages(client.entities.Procedimento, consultaQuery) : [],
       wantsConsultas ? readPages(client.entities.Shift, consultaShiftQuery) : [],
-      readDistinct(client.entities.Shift, 'date')
+      readDistinct(client.entities.Shift, 'date'),
+      allMonths ? readPages(client.entities.Shift, shiftQuery) : []
     ]);
     if (estimated.truncated || actual.truncated || surgeries.truncated) return Response.json({ error: 'Selecione um médico ou hospital para reduzir o relatório.' }, { status: 400 });
     // Procedimentos faturados + plantões de consultas ainda sem procedimento,
@@ -90,7 +93,10 @@ export default async function(req) {
       ...procedimentosSemPlantao.map(procedimento => linhaDoProcedimento(procedimento)),
       ...plantoesSemProcedimento.map(linhaDoPlantao),
     ];
-    const summary = summarizeShifts(context, [...estimated.rows, ...actual.rows.map(row => ({ ...row, period: row.period || 'consultas', usar_valor_informado: true })), ...consultaRows], allMonths, surgeries.rows);
+    const linhasPlantoes = allMonths
+      ? plantoesCompletos.map(shift => ({ ...shift, count: 1, sum_value: Number(shift.value) || 0 }))
+      : [...estimated.rows, ...actual.rows.map(row => ({ ...row, period: row.period || 'consultas', usar_valor_informado: true }))];
+    const summary = summarizeShifts(context, [...linhasPlantoes, ...consultaRows], allMonths, surgeries.rows);
     // Cada consulta realizada (por dia e período) para detalhar a quantidade no relatório.
     const chaveDetalhe = (doctorName, hospitalName) => JSON.stringify([normalizeName(doctorName), hospitalKey(hospitalName)]);
     const consultasPorChave = new Map();
