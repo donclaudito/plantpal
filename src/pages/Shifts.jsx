@@ -18,8 +18,7 @@ import { dataHoje } from '@/lib/shiftConflicts';
 import DeleteConfirmation from '@/components/common/DeleteConfirmation';
 import Toast from '@/components/common/Toast';
 import { normalizarHospital, normalizarNome } from '@/lib/shiftFilters';
-import { equivalenteDozeHoras, formatarHoras, detalharHoras } from '@/lib/shiftHours';
-import { categoriaDoPlantao } from '@/lib/categoriaPlantao';
+import ResumoContagemAgenda from '@/components/shifts/ResumoContagemAgenda';
 import { proximoPlantao, ordemDoTurno } from '@/lib/proximoPlantao';
 import { MEDICO_PADRAO, medicoDoUsuario } from '@/lib/defaultDoctor';
 import useCalendarSync from '@/lib/useCalendarSync';
@@ -302,8 +301,8 @@ export default function Shifts() {
     const dateParts = s.date.split('-').map(Number);
     if (dateParts.length < 2) return false;
 
-    const normalizedFilterDoctor = filterDoctor === 'TODOS' ? 'TODOS' : filterDoctor.trim().toUpperCase();
-    const normalizedDoctorName = (s.doctor_name || '').trim().toUpperCase();
+    const normalizedFilterDoctor = filterDoctor === 'TODOS' ? 'TODOS' : normalizarNome(filterDoctor);
+    const normalizedDoctorName = normalizarNome(s.doctor_name);
     const matchDoctor = normalizedFilterDoctor === 'TODOS' || normalizedDoctorName === normalizedFilterDoctor;
 
     const matchSpecialty = filterSpecialty === 'TODAS' || (s.specialty || '').toUpperCase() === filterSpecialty.toUpperCase();
@@ -354,25 +353,7 @@ export default function Shifts() {
     return Array.from(tipos).sort((a, b) => a.localeCompare(b, 'pt'));
   }, [shifts]);
 
-  const resumoHoras = useMemo(() => equivalenteDozeHoras(filteredShifts), [filteredShifts]);
 
-  // Só plantões (sem consultas), separados por duração: quantos de 6h e de 12h.
-  const contaPlantoes = useMemo(() => {
-    const plantoes = filteredShifts.filter(s => categoriaDoPlantao(s) !== 'consultas');
-    const porDuracao = detalharHoras(plantoes);
-    const contar = (horas) => porDuracao.find(item => item.horasUnitarias === horas)?.quantidade || 0;
-    const seis = contar(6);
-    const doze = contar(12);
-
-    // Equivalente em plantões de 12h: cada plantão de 6h vale meio de 12h.
-    return { seis, doze, equivalente: (seis * 6 + doze * 12) / 12 };
-  }, [filteredShifts]);
-
-  const contagemDoMes = useMemo(() => filteredShifts.reduce((acc, shift) => {
-    if (categoriaDoPlantao(shift) === 'consultas') acc.consultas += 1;
-    else acc.plantoes += 1;
-    return acc;
-  }, { plantoes: 0, consultas: 0 }), [filteredShifts]);
 
   const calendarDays = useMemo(() => {
     const firstDay = new Date(currentYear, currentMonth, 1);
@@ -576,26 +557,10 @@ export default function Shifts() {
             <h2 className="text-2xl font-black text-slate-900 dark:text-white uppercase tracking-wide">
               {monthNames[currentMonth]} {currentYear}
             </h2>
-            <span className="mt-1 px-3 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-xs font-black uppercase tracking-widest">
-              {contagemDoMes.plantoes} {contagemDoMes.plantoes === 1 ? 'plantão' : 'plantões'}
-              {contagemDoMes.consultas > 0 ? ` · ${contagemDoMes.consultas} consultas` : ''}
-              <span className="ml-1 font-bold normal-case tracking-normal text-blue-600/80 dark:text-blue-300/80">
-                ({formatarHoras(resumoHoras.horas)}h)
-              </span>
-            </span>
-            {(contaPlantoes.seis > 0 || contaPlantoes.doze > 0) && (
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 text-[10px] font-black uppercase tracking-wide text-slate-600 dark:text-slate-300">
-                  {contaPlantoes.seis} {contaPlantoes.seis === 1 ? 'plantão' : 'plantões'} de 6h
-                </span>
-                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 text-[10px] font-black uppercase tracking-wide text-slate-600 dark:text-slate-300">
-                  {contaPlantoes.doze} {contaPlantoes.doze === 1 ? 'plantão' : 'plantões'} de 12h
-                </span>
-                <span className="px-2.5 py-1 rounded-md bg-blue-600 dark:bg-blue-500 text-white text-sm font-black uppercase tracking-wide">
-                  = {formatarHoras(contaPlantoes.equivalente)} {contaPlantoes.equivalente === 1 ? 'plantão' : 'plantões'} de 12h
-                </span>
-              </div>
-            )}
+            <ResumoContagemAgenda
+              user={user}
+              filters={{ year: currentYear, month: currentMonth, doctor: filterDoctor, specialty: filterSpecialty, hospital: filterHospital, week: filterWeek, duration: filterDuracao, type: filterTipo, payment: filterPagamento }}
+            />
           </div>
           
           <div className="flex gap-2 items-center">
