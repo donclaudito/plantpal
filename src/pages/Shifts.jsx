@@ -356,9 +356,20 @@ export default function Shifts() {
 
   const resumoHoras = useMemo(() => equivalenteDozeHoras(filteredShifts), [filteredShifts]);
 
-  const contaHoras = useMemo(() => detalharHoras(filteredShifts)
-    .map(item => `${item.quantidade}× ${formatarHoras(item.horasUnitarias)}h = ${formatarHoras(item.quantidade * item.horasUnitarias)}h`)
-    .join(' + '), [filteredShifts]);
+  // O cálculo separa plantões e consultas, para que os números batam com o
+  // resumo acima (as consultas também têm 6h ou 12h e antes se misturavam).
+  const contaHoras = useMemo(() => {
+    const detalhe = (lista) => detalharHoras(lista)
+      .map(item => `${item.quantidade}× ${formatarHoras(item.horasUnitarias)}h`)
+      .join(' + ');
+    const plantoes = filteredShifts.filter(s => categoriaDoPlantao(s) !== 'consultas');
+    const consultas = filteredShifts.filter(s => categoriaDoPlantao(s) === 'consultas');
+
+    return [
+      plantoes.length > 0 ? `Plantões: ${detalhe(plantoes)} = ${formatarHoras(equivalenteDozeHoras(plantoes).horas)}h` : '',
+      consultas.length > 0 ? `Consultas: ${detalhe(consultas)} = ${formatarHoras(equivalenteDozeHoras(consultas).horas)}h` : '',
+    ].filter(Boolean).join(' · ');
+  }, [filteredShifts]);
 
   const contagemDoMes = useMemo(() => filteredShifts.reduce((acc, shift) => {
     if (categoriaDoPlantao(shift) === 'consultas') acc.consultas += 1;
