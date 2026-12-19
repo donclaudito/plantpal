@@ -82,10 +82,28 @@ const tipoDaLinha = (rotulo) => {
 };
 
 // Marcador de carga horária dentro da célula: "6H", "12h", "6H M", "6H T", "6H MANHA".
-const MARCA_HORAS = /\b(6|12)\s*h\s*(m\.?|t\.?|manha|tarde)?\b/i;
+const MARCA_HORAS = /\b(6|12)\s*h\s*(m|t|manha|tarde)?\b/i;
 
-// Cada célula pode ter vários profissionais separados por "/", cada um com a sua
-// carga horária e, nos turnos de 6h, a indicação de manhã (M) ou tarde (T).
+// A célula pode trazer vários profissionais separados por "/" ou apenas pela carga
+// horária, como "HONORIO 6h LAVOISIER 6H". Cada pedaço fica com o seu nome e horas.
+const segmentos = (celula) => {
+  const texto = String(celula || '');
+  const marcadores = new RegExp(MARCA_HORAS.source, 'gi');
+  const pedacos = [];
+  let inicio = 0;
+  let achado = marcadores.exec(texto);
+  while (achado) {
+    const fim = achado.index + achado[0].length;
+    pedacos.push(texto.slice(inicio, fim));
+    inicio = fim;
+    achado = marcadores.exec(texto);
+  }
+  if (inicio < texto.length) pedacos.push(texto.slice(inicio));
+  return pedacos.flatMap((pedaco) => pedaco.split('/'));
+};
+
+// Cada pedaço tem um profissional, com a sua carga horária e, nos turnos de 6h,
+// a indicação de manhã (M) ou tarde (T).
 const lerParte = (parte, tipoLinha) => {
   const texto = String(parte || '');
   const achado = MARCA_HORAS.exec(texto);
@@ -174,7 +192,7 @@ function extrairPlantoes(linhas) {
       if (!celula) return;
 
       const date = `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
-      const partes = celula.split('/').map((parte) => lerParte(parte, tipo)).filter(Boolean);
+      const partes = segmentos(celula).map((parte) => lerParte(parte, tipo)).filter(Boolean);
 
       if (!partes.length) {
         naoReconhecidos.push({ tipo: 'celula', rotulo, data: date, valor: celula });
