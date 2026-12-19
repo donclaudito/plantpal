@@ -1,11 +1,12 @@
 import React from 'react';
 import { Trash2, Check } from 'lucide-react';
 import { corDoPlantao } from '@/lib/corDoPlantao';
+import { chaveDoTipoPlantao } from '@/lib/tipoPlantao';
 
 export function ordenarPlantoes(shifts = []) {
   return [...shifts].sort((a, b) => {
-    const aDiurno = a.shift_type && a.shift_type.toUpperCase().includes('DIURN');
-    const bDiurno = b.shift_type && b.shift_type.toUpperCase().includes('DIURN');
+    const aDiurno = chaveDoTipoPlantao(a.shift_type) === 'DIURNO';
+    const bDiurno = chaveDoTipoPlantao(b.shift_type) === 'DIURNO';
     return bDiurno - aDiurno;
   });
 }

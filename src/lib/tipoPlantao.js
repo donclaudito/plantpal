@@ -1,8 +1,17 @@
 import { normalizarNome } from '@/lib/shiftFilters';
 
 // Rótulos equivalentes do mesmo turno contam como a mesma categoria:
-// "Diurno", "DIURNO MANHÃ", "DIURNO TARDE" e "PARCIAL" são todos diurnos.
+// "Diurno", "6H MANHÃ", "6H TARDE" e "PARCIAL" são todos diurnos.
 // A duração continua a vir do campo `period`.
+
+// Turnos de 6 horas: manhã e tarde. O período destes tipos é sempre 6h.
+export const tipoSeisHoras = (valor) => {
+  const tipo = normalizarNome(valor);
+  if (!tipo) return false;
+  if (tipo.includes('6H') && (tipo.includes('MANHA') || tipo.includes('TARDE'))) return true;
+  return tipo === 'DIURNO MANHA' || tipo === 'DIURNO TARDE';
+};
+
 export const chaveDoTipoPlantao = (valor) => {
   const tipo = normalizarNome(valor);
   if (!tipo) return '';

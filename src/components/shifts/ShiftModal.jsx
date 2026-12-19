@@ -7,8 +7,9 @@ import ConsultationValueFields from '@/components/shifts/ConsultationValueFields
 import ProntuarioSection from '@/components/shifts/ProntuarioSection';
 import AvisoCirurgiaData from '@/components/shifts/AvisoCirurgiaData';
 import { emptyProntuario, internamentoDoProntuario, isSurgeryHospital, tipoPagamentoDoConvenio } from '@/lib/prontuario';
+import { tipoSeisHoras } from '@/lib/tipoPlantao';
 
-const shiftTypes = ["DIURNO MANHÃ", "DIURNO TARDE", "DIURNO", "NOTURNO", "24H", "PARCIAL", "CONSULTAS", "CIRURGIA", "AMBULATORIO SUS", "AMBULATORIO CONVENIO"];
+const shiftTypes = ["6H MANHÃ", "6H TARDE", "DIURNO", "NOTURNO", "24H", "PARCIAL", "CONSULTAS", "CIRURGIA", "AMBULATORIO SUS", "AMBULATORIO CONVENIO"];
 
 export default function ShiftModal({ isOpen, onClose, onSave, onSaveProcedure, doctors, hospitals, initialDate, editingShift }) {
   const [formData, setFormData] = useState({
@@ -84,7 +85,7 @@ export default function ShiftModal({ isOpen, onClose, onSave, onSaveProcedure, d
           specialty: editingShift.specialty || 'CIRURGIA GERAL',
           unit: encontrarHospital(hospitals, editingShift.hospital)?.name || editingShift.hospital,
           type: editingShift.shift_type || 'DIURNO',
-          period: editingShift.period || '12h',
+          period: tipoSeisHoras(editingShift.shift_type) ? '6h' : editingShift.period || '12h',
           value: editingShift.value,
           paid: editingShift.status === 'Pago'
         });
@@ -128,6 +129,13 @@ export default function ShiftModal({ isOpen, onClose, onSave, onSaveProcedure, d
     setValorConsulta('');
     const hospitalName = e.target.value;
     setFormData({ ...formData, unit: hospitalName, value: 0 });
+  };
+
+  const handleTypeChange = (e) => {
+    setQuantidadeConsultas('');
+    setValorConsulta('');
+    const type = e.target.value;
+    setFormData({ ...formData, type, period: tipoSeisHoras(type) ? '6h' : formData.period, value: 0 });
   };
 
   const handlePeriodChange = (e) => {
@@ -197,7 +205,7 @@ export default function ShiftModal({ isOpen, onClose, onSave, onSaveProcedure, d
       specialty: formData.specialty,
       hospital: formData.unit,
       shift_type: formData.type,
-      period: byConsultations ? 'consultas' : formData.period,
+      period: byConsultations ? 'consultas' : tipoSeisHoras(formData.type) ? '6h' : formData.period,
       usar_valor_informado: grossValue !== null,
       valor_bruto_informado: grossValue ?? 0,
       quantidade_consultas: byConsultations ? (Number.isFinite(quantidade) ? quantidade : 0) : 0,
@@ -302,7 +310,7 @@ export default function ShiftModal({ isOpen, onClose, onSave, onSaveProcedure, d
                 </label>
                 <select
                   value={formData.type}
-                  onChange={(e) => setFormData({ ...formData, type: e.target.value })}
+                  onChange={handleTypeChange}
                   className="w-full px-4 py-3 bg-slate-100 dark:bg-slate-700 border-2 border-transparent focus:border-blue-600 dark:focus:border-blue-400 rounded-xl font-bold text-slate-900 dark:text-white transition-colors"
                 >
                   {shiftTypes.map(t => (
@@ -318,8 +326,8 @@ export default function ShiftModal({ isOpen, onClose, onSave, onSaveProcedure, d
                   Período
                 </label>
                 <select
-                  value={byConsultations ? 'consultas' : formData.period || '12h'}
-                  disabled={byConsultations}
+                  value={byConsultations ? 'consultas' : tipoSeisHoras(formData.type) ? '6h' : formData.period || '12h'}
+                  disabled={byConsultations || tipoSeisHoras(formData.type)}
                   onChange={handlePeriodChange}
                   className="w-full px-4 py-3 bg-slate-100 dark:bg-slate-700 border-2 border-transparent focus:border-blue-600 dark:focus:border-blue-400 rounded-xl font-bold text-slate-900 dark:text-white transition-colors"
                 >

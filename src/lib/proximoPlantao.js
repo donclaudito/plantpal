@@ -1,6 +1,8 @@
 import { normalizarHospital } from '@/lib/shiftFilters';
 
 const ORDEM_TURNO = {
+  '6H MANHA': 0,
+  '6H TARDE': 1,
   'DIURNO MANHA': 0,
   'DIURNO TARDE': 1,
   'DIURNO': 1,

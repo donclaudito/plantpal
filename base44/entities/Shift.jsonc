@@ -26,6 +26,8 @@
     "shift_type": {
       "type": "string",
       "enum": [
+        "6H MANH\u00c3",
+        "6H TARDE",
         "DIURNO MANH\u00c3",
         "DIURNO TARDE",
         "Diurno",
@@ -38,8 +40,10 @@
         "AMBULATORIO CONVENIO"
       ],
       "enumColors": [
-        "blue",
+        "yellow",
         "purple",
+        "gray",
+        "gray",
         "yellow",
         "gray",
         "pink",
@@ -49,7 +53,7 @@
         "blue",
         "pink"
       ],
-      "description": "Tipo de plant\u00e3o"
+      "description": "Tipo de plant\u00e3o. 6H MANH\u00c3 e 6H TARDE s\u00e3o sempre per\u00edodos de 6 horas"
     },
     "period": {
       "type": "string",
