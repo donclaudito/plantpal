@@ -4,16 +4,21 @@ const empty = () => ({
   plantoes: 0, registrosPlantoes: 0, plantoes6h: 0, plantoes12h: 0,
   consultas: 0, ambulatorios: 0, cirurgias: 0, horasConsultas: 0,
   valorPlantoes: 0, valorConsultas: 0, valorAmbulatorios: 0, valorCirurgias: 0,
+  valorBruto: 0, valorDescontos: 0, valorLiquido: 0,
 });
 
 // Mesmos valores líquidos de Finanças; apenas a contagem dos plantões
 // é convertida em unidades de 12h. As outras categorias não são convertidas.
-export function monthlyFinancialReport(summary = []) {
+export function monthlyFinancialReport(summary = [], selectedMonth = '') {
   const months = new Map();
   for (const item of summary) {
-    if (!item.monthKey) continue;
-    if (!months.has(item.monthKey)) months.set(item.monthKey, { mes: item.monthKey, ...empty() });
-    const row = months.get(item.monthKey);
+    const monthKey = item.monthKey || selectedMonth;
+    if (!monthKey) continue;
+    if (!months.has(monthKey)) months.set(monthKey, { mes: monthKey, ...empty() });
+    const row = months.get(monthKey);
+    row.valorBruto += Number(item.grossValue) || 0;
+    row.valorDescontos += Number(item.discountValue) || 0;
+    row.valorLiquido += Number(item.netValue) || 0;
     const quantity = Number(item.quantity) || 0;
     const netValue = Number(item.netValue) || 0;
     if (item.period === 'cirurgias') {
@@ -45,6 +50,6 @@ export function monthlyFinancialReport(summary = []) {
   return {
     rows,
     totais,
-    totalGeral: money(totais.valorPlantoes + totais.valorConsultas + totais.valorAmbulatorios + totais.valorCirurgias),
+    totalGeral: totais.valorLiquido,
   };
 }

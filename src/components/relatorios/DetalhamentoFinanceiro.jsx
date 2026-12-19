@@ -70,7 +70,7 @@ export default function DetalhamentoFinanceiro({ reports, loading, error, onRetr
   }
 
   const colunasComuns = [
-    { label: 'Nº Plantões', alinhamento: 'text-right', valor: (linha) => formatQuantity(linha.numPlantoes) },
+    { label: 'Nº Registros', alinhamento: 'text-right', valor: (linha) => formatQuantity(linha.numPlantoes) },
     { label: 'Valor Bruto', alinhamento: 'text-right', classe: 'font-bold text-slate-900', valor: (linha) => brl(linha.valorBruto) },
     { label: 'Descontos', alinhamento: 'text-right', classe: 'text-red-600', valor: (linha) => brl(linha.valorDescontos) },
     { label: 'Valor Líquido', alinhamento: 'text-right', classe: 'font-bold text-blue-600', valor: (linha) => brl(linha.valorLiquido) },

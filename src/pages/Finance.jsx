@@ -6,18 +6,21 @@ import { Button } from '@/components/ui/button';
 import Toast from '@/components/common/Toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatQuantity } from '@/lib/quantity';
-import { MEDICO_PADRAO } from '@/lib/defaultDoctor';
+import useFinancialFilters from '@/components/finance/useFinancialFilters';
+import FinancePeriodFilter from '@/components/finance/FinancePeriodFilter';
 import ConsultasDetalheModal from '@/components/finance/ConsultasDetalheModal';
 
 
 const PERIOD_LABELS = { consultas: 'Período de consultas', cirurgias: 'Cirurgias do convênio' };
 
 export default function Finance() {
-  const [filterDoctor, setFilterDoctor] = useState(MEDICO_PADRAO);
-  const [filterHospital, setFilterHospital] = useState('all');
-  const [filterPeriod, setFilterPeriod] = useState('all');
-  const [filterMonth, setFilterMonth] = useState(new Date().getMonth());
-  const [filterYear, setFilterYear] = useState(new Date().getFullYear());
+  const { data: user } = useQuery({
+    queryKey: ['user'],
+    queryFn: () => base44.auth.me(),
+  });
+  const [filters, setFilters] = useFinancialFilters(user?.email, true);
+  const { doctor: filterDoctor, hospital: filterHospital, period: filterPeriod, year: filterYear } = filters;
+  const filterMonth = filters.month - 1;
   const [isSyncing, setIsSyncing] = useState(false);
   const [message, setMessage] = useState(null);
   const [detalheConsultas, setDetalheConsultas] = useState(null);
@@ -28,13 +31,8 @@ export default function Finance() {
     setTimeout(() => setMessage(null), 4000);
   };
 
-  const { data: user } = useQuery({
-    queryKey: ['user'],
-    queryFn: () => base44.auth.me(),
-  });
-
   const { data: report, isPending: isLoadingReport, error: reportError, refetch } = useQuery({
-    queryKey: ['finance', user?.email, filterYear, filterMonth, filterDoctor, filterHospital, filterPeriod],
+    queryKey: ['finance', user?.email, filterYear, filters.month, filterDoctor, filterHospital, filterPeriod, 'conferencia'],
     queryFn: async () => {
       const response = await base44.functions.invoke('getShiftFinance', {
         year: filterYear, month: filterMonth + 1,
@@ -49,12 +47,7 @@ export default function Finance() {
   const hospitalOptions = report?.hospitalOptions || [];
   const totals = report?.totals || { quantity: 0, grossValue: 0, discountValue: 0, netValue: 0 };
 
-  // Equivalente em plantões de 12h: cada plantão de 6h vale metade de um de 12h.
-  const equivalenteDoze = financialSummary.reduce((acc, item) => {
-    const horas = parseInt(String(item.period || '').replace('h', ''), 10);
-    if (horas === 6 || horas === 12) return acc + (Number(item.quantity) || 0) * horas / 12;
-    return acc;
-  }, 0);
+  const equivalenteDoze = report?.monthlyReport?.totais.plantoes || 0;
 
   const sincronizarProcedimentos = async () => {
     setIsSyncing(true);
@@ -69,7 +62,7 @@ export default function Finance() {
       const { atualizados = 0 } = response.data || {};
       showToast(`${atualizados} valor(es) sincronizado(s) entre a agenda e os procedimentos.`);
       queryClient.invalidateQueries({ queryKey: ['procedimentos'] });
-      await refetch();
+      await queryClient.invalidateQueries({ queryKey: ['finance'] });
     } catch (error) {
       showToast(error.message || 'Não foi possível sincronizar os procedimentos.', 'error');
     } finally {
@@ -190,7 +183,7 @@ export default function Finance() {
         <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
           <div>
             <label className="block text-xs font-black text-slate-600 dark:text-slate-400 uppercase mb-2">Mês</label>
-            <Select value={filterMonth.toString()} onValueChange={(v) => setFilterMonth(parseInt(v))}>
+            <Select value={filterMonth.toString()} onValueChange={(v) => setFilters({ month: Number(v) + 1, allMonths: false })}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -204,7 +197,7 @@ export default function Finance() {
 
           <div>
             <label className="block text-xs font-black text-slate-600 dark:text-slate-400 uppercase mb-2">Ano</label>
-            <Select value={filterYear.toString()} onValueChange={(v) => setFilterYear(parseInt(v))}>
+            <Select value={filterYear.toString()} onValueChange={(v) => setFilters({ year: Number(v), allMonths: false })}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -218,7 +211,7 @@ export default function Finance() {
 
           <div>
             <label className="block text-xs font-black text-slate-600 dark:text-slate-400 uppercase mb-2">Médico</label>
-            <Select value={filterDoctor} onValueChange={setFilterDoctor}>
+            <Select value={filterDoctor} onValueChange={(doctor) => setFilters({ doctor })}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -233,7 +226,7 @@ export default function Finance() {
 
           <div>
             <label className="block text-xs font-black text-slate-600 dark:text-slate-400 uppercase mb-2">Hospital</label>
-            <Select value={filterHospital} onValueChange={setFilterHospital}>
+            <Select value={filterHospital} onValueChange={(hospital) => setFilters({ hospital })}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -246,25 +239,7 @@ export default function Finance() {
             </Select>
           </div>
 
-          <div>
-            <label className="block text-xs font-black text-slate-600 dark:text-slate-400 uppercase mb-2">Período</label>
-            <Select value={filterPeriod} onValueChange={setFilterPeriod}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos</SelectItem>
-                <SelectItem value="consultas">Período de consultas</SelectItem>
-                <SelectItem value="cirurgias">Cirurgias do convênio</SelectItem>
-                {['1h', '2h', '3h', '4h', '5h'].map(period => <SelectItem key={period} value={period}>{period}</SelectItem>)}
-                <SelectItem value="12h">12h</SelectItem>
-                <SelectItem value="6h">6h</SelectItem>
-                <SelectItem value="retaguarda">Retaguarda</SelectItem>
-                <SelectItem value="coordenador">Coordenador</SelectItem>
-                <SelectItem value="professor">Professor</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <FinancePeriodFilter value={filterPeriod} onChange={(period) => setFilters({ period })} />
         </div>
       </div>
 

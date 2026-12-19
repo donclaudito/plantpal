@@ -120,7 +120,7 @@ export default async function(req) {
     }));
     const views = financialViews(summary);
     const availableMonths = Array.from(new Set(dates.items.map(monthKeyOfDate).filter(Boolean))).sort().reverse();
-    return Response.json({ summary: summaryDetalhado, ...views, ...(allMonths ? { monthlyReport: monthlyFinancialReport(summary) } : {}), availableMonths, doctorOptions: options(context.doctors, doctorNames.items, 'full_name', normalizeName), hospitalOptions: options(context.hospitals, hospitalNames.items, 'name', hospitalKey) });
+    return Response.json({ summary: summaryDetalhado, ...views, monthlyReport: monthlyFinancialReport(summary, allMonths ? '' : `${year}-${String(month).padStart(2, '0')}`), availableMonths, doctorOptions: options(context.doctors, doctorNames.items, 'full_name', normalizeName), hospitalOptions: options(context.hospitals, hospitalNames.items, 'name', hospitalKey) });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
   }

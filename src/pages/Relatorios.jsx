@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { base44 } from '@/api/base44Client';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -10,16 +10,23 @@ import RelatorioFiltros from '@/components/relatorios/RelatorioFiltros';
 import RelatorioTotais from '@/components/relatorios/RelatorioTotais';
 import GanhosMensais from '@/components/relatorios/GanhosMensais';
 import DetalhamentoFinanceiro from '@/components/relatorios/DetalhamentoFinanceiro';
+import ConferenciaFinanceira from '@/components/relatorios/ConferenciaFinanceira';
+import useFinancialFilters from '@/components/finance/useFinancialFilters';
 
 export default function Relatorios() {
-  const [selectedMonth, setSelectedMonth] = useState('all');
-  const [selectedHospital, setSelectedHospital] = useState('all');
-  const [selectedDoctor, setSelectedDoctor] = useState('all');
 
   const { data: user } = useQuery({
     queryKey: ['user'],
     queryFn: () => base44.auth.me(),
   });
+  const [filters, setFilters] = useFinancialFilters(user?.email);
+  const { doctor: selectedDoctor, hospital: selectedHospital, period: selectedPeriod } = filters;
+  const selectedMonth = filters.allMonths ? 'all' : `${filters.year}-${String(filters.month).padStart(2, '0')}`;
+  const setSelectedMonth = (value) => {
+    if (value === 'all') return setFilters({ allMonths: true });
+    const [year, month] = value.split('-').map(Number);
+    setFilters({ year, month, allMonths: false });
+  };
 
   const { data: doctors = [] } = useQuery({
     queryKey: ['doctors', user?.email],
@@ -81,10 +88,10 @@ export default function Relatorios() {
   const mesSelecionado = selectedMonth !== 'all';
 
   const { data: financialData, isPending: loadingFinance, error: financeError, refetch: reloadFinance } = useQuery({
-    queryKey: ['finance', 'reports', user?.email, selectedMonth, selectedHospital, selectedDoctor],
+    queryKey: ['finance', user?.email, filters.year, filters.month, selectedDoctor, selectedHospital, selectedPeriod, 'conferencia'],
     queryFn: async () => {
       const [year, month] = selectedMonth.split('-').map(Number);
-      return (await base44.functions.invoke('getShiftFinance', { year, month, doctor: selectedDoctor, hospital: selectedHospital })).data;
+      return (await base44.functions.invoke('getShiftFinance', { year, month, doctor: selectedDoctor, hospital: selectedHospital, period: selectedPeriod })).data;
     },
     enabled: !!user && mesSelecionado,
   });
@@ -94,13 +101,13 @@ export default function Relatorios() {
   // Mesmo cálculo da página Finanças, agora para todos os meses de uma vez:
   // é daqui que saem os valores de cada mês no relatório.
   const { data: financeiroMensal, isPending: loadingFinanceiroMensal, error: erroFinanceiroMensal, refetch: recarregarFinanceiroMensal } = useQuery({
-    queryKey: ['finance', 'mensal', 'equivalentes-12h', user?.email, selectedDoctor, selectedHospital],
+    queryKey: ['finance', 'mensal', 'conferencia', user?.email, selectedDoctor, selectedHospital, selectedPeriod],
     queryFn: async () => (
       await base44.functions.invoke('getShiftFinance', {
         allMonths: true,
         doctor: selectedDoctor,
         hospital: selectedHospital,
-        period: 'all',
+        period: selectedPeriod,
       })
     ).data,
     enabled: !!user,
@@ -147,8 +154,8 @@ export default function Relatorios() {
     const base = financeiroMensal?.monthlyReport || { rows: [], totais: {}, totalGeral: 0 };
     const horasPorMes = new Map(resumoHoras.rows.map((row) => [row.mes, row.horasConsultas]));
     return {
-      rows: base.rows.map((row) => ({ ...row, horasConsultas: horasPorMes.get(row.mes) || 0 })),
-      totais: { ...base.totais, horasConsultas: resumoHoras.totais.horasConsultas },
+      rows: base.rows.map((row) => ({ ...row, horasConsultas: row.consultas > 0 ? horasPorMes.get(row.mes) || 0 : 0 })),
+      totais: { ...base.totais, horasConsultas: base.totais.consultas > 0 ? resumoHoras.totais.horasConsultas : 0 },
       totalGeral: base.totalGeral,
     };
   }, [financeiroMensal, resumoHoras]);
@@ -172,32 +179,37 @@ export default function Relatorios() {
     let csv = 'RELATÓRIO DE PLANTÕES E CIRURGIAS\n';
     csv += `Período: ${periodoLabel}\n`;
     csv += `Médico: ${selectedDoctor === 'all' ? 'Todos' : selectedDoctor}\n`;
-    csv += `Hospital: ${selectedHospital === 'all' ? 'Todos' : selectedHospital}\n\n`;
+    csv += `Hospital: ${selectedHospital === 'all' ? 'Todos' : selectedHospital}\n`;
+    csv += `Período financeiro: ${selectedPeriod === 'all' ? 'Todos' : selectedPeriod}\n\n`;
 
     csv += '--- GANHOS POR MÊS ---\n';
-    csv += 'Mês,Plantões equivalentes (12h),Valor Plantões,Consultas,Valor Consultas,Ambulatórios,Valor Ambulatórios,Cirurgias,Valor Cirurgias,Total\n';
-    resumo.rows.forEach((row) => {
-      const totalDaLinha = (Number(row.valorPlantoes) || 0) + (Number(row.valorConsultas) || 0)
-        + (Number(row.valorAmbulatorios) || 0) + (Number(row.valorCirurgias) || 0);
-      csv += `"${formatMonthLabel(row.mes)}",${row.plantoes},${row.valorPlantoes.toFixed(2)},${row.consultas},${(Number(row.valorConsultas) || 0).toFixed(2)},${row.ambulatorios},${(Number(row.valorAmbulatorios) || 0).toFixed(2)},${row.cirurgias},${row.valorCirurgias.toFixed(2)},${totalDaLinha.toFixed(2)}\n`;
-    });
-    csv += `"TOTAL",${resumo.totais.plantoes},${resumo.totais.valorPlantoes.toFixed(2)},${resumo.totais.consultas},${(Number(resumo.totais.valorConsultas) || 0).toFixed(2)},${resumo.totais.ambulatorios},${(Number(resumo.totais.valorAmbulatorios) || 0).toFixed(2)},${resumo.totais.cirurgias},${resumo.totais.valorCirurgias.toFixed(2)},${resumo.totalGeral.toFixed(2)}\n`;
+    csv += 'Mês,Plantões equivalentes (12h),Líquido Plantões,Consultas,Líquido Consultas,Ambulatórios,Líquido Ambulatórios,Cirurgias,Líquido Cirurgias,Valor Bruto,Descontos,Total Líquido\n';
+    const linhaMensal = (row, label) => [
+      `"${label}"`, row.plantoes, Number(row.valorPlantoes || 0).toFixed(2),
+      row.consultas, Number(row.valorConsultas || 0).toFixed(2),
+      row.ambulatorios, Number(row.valorAmbulatorios || 0).toFixed(2),
+      row.cirurgias, Number(row.valorCirurgias || 0).toFixed(2),
+      Number(row.valorBruto || 0).toFixed(2), Number(row.valorDescontos || 0).toFixed(2),
+      Number(row.valorLiquido || 0).toFixed(2),
+    ].join(',');
+    resumo.rows.forEach((row) => { csv += `${linhaMensal(row, formatMonthLabel(row.mes))}\n`; });
+    csv += `${linhaMensal(resumo.totais, 'TOTAL')}\n`;
 
     if (mesSelecionado) {
       csv += '\n--- POR HOSPITAL ---\n';
-      csv += 'Hospital,Nº Médicos,Nº Plantões,Valor Bruto,Descontos,Valor Líquido\n';
+      csv += 'Hospital,Nº Médicos,Nº Registros,Valor Bruto,Descontos,Valor Líquido\n';
       reports.byHospital.forEach((h) => {
         csv += `"${h.name}",${h.doctorCount},${h.numPlantoes},${h.valorBruto.toFixed(2)},${h.valorDescontos.toFixed(2)},${h.valorLiquido.toFixed(2)}\n`;
       });
 
       csv += '\n--- POR MÉDICO ---\n';
-      csv += 'Médico,Nº Hospitais,Nº Plantões,Valor Bruto,Descontos,Valor Líquido\n';
+      csv += 'Médico,Nº Hospitais,Nº Registros,Valor Bruto,Descontos,Valor Líquido\n';
       reports.byDoctor.forEach((d) => {
         csv += `"${d.name}",${d.hospitalCount},${d.numPlantoes},${d.valorBruto.toFixed(2)},${d.valorDescontos.toFixed(2)},${d.valorLiquido.toFixed(2)}\n`;
       });
 
       csv += '\n--- POR MÉDICO E HOSPITAL ---\n';
-      csv += 'Médico,Hospital,Nº Plantões,Valor Bruto,Descontos,Valor Líquido\n';
+      csv += 'Médico,Hospital,Nº Registros,Valor Bruto,Descontos,Valor Líquido\n';
       reports.byDoctorHospital.forEach((dh) => {
         csv += `"${dh.doctor}","${dh.hospital}",${dh.numPlantoes},${dh.valorBruto.toFixed(2)},${dh.valorDescontos.toFixed(2)},${dh.valorLiquido.toFixed(2)}\n`;
       });
@@ -246,11 +258,15 @@ export default function Relatorios() {
         onMonthChange={setSelectedMonth}
         doctors={opcoesMedico}
         doctor={selectedDoctor}
-        onDoctorChange={setSelectedDoctor}
+        onDoctorChange={(doctor) => setFilters({ doctor })}
         hospitals={opcoesHospital}
         hospital={selectedHospital}
-        onHospitalChange={setSelectedHospital}
+        onHospitalChange={(hospital) => setFilters({ hospital })}
+        period={selectedPeriod}
+        onPeriodChange={(period) => setFilters({ period })}
       />
+
+      <ConferenciaFinanceira totais={totaisDoMes} />
 
       <RelatorioTotais
         plantoes={{ quantidade: totaisDoMes.plantoes, registros: totaisDoMes.registrosPlantoes, seis: totaisDoMes.plantoes6h, doze: totaisDoMes.plantoes12h, valor: totaisDoMes.valorPlantoes }}
@@ -261,12 +277,7 @@ export default function Relatorios() {
         }}
         ambulatorios={{ quantidade: totaisDoMes.ambulatorios, valor: totaisDoMes.valorAmbulatorios }}
         cirurgias={{ quantidade: totaisDoMes.cirurgias, valor: totaisDoMes.valorCirurgias }}
-        total={
-          (Number(totaisDoMes.valorPlantoes) || 0)
-          + (Number(totaisDoMes.valorConsultas) || 0)
-          + (Number(totaisDoMes.valorAmbulatorios) || 0)
-          + (Number(totaisDoMes.valorCirurgias) || 0)
-        }
+        total={totaisDoMes.valorLiquido || 0}
         periodo={periodoLabel}
       />
 

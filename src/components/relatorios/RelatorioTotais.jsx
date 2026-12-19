@@ -33,7 +33,7 @@ export default function RelatorioTotais({ plantoes, consultas, ambulatorios, cir
         <Card titulo="Ambulatórios" quantidade={ambulatorios.quantidade} valor={ambulatorios.valor} tom="text-purple-600" />
         <Card titulo="Cirurgias" quantidade={cirurgias.quantidade} valor={cirurgias.valor} tom="text-amber-600" />
         <Card
-          titulo="Total Geral"
+          titulo="Total Líquido"
           quantidade={(plantoes.registros || 0) + consultas.quantidade + ambulatorios.quantidade + cirurgias.quantidade}
           valor={total}
           tom="text-blue-600"

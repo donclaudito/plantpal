@@ -7,7 +7,6 @@ const comHoras = (quantidade, horas) =>
   horas > 0 ? `${quantidade} · ${formatarHoras(horas)}h` : String(quantidade);
 
 const brl = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const centavos = (value) => Math.round((Number(value) || 0) * 100) / 100;
 
 export default function GanhosMensais({ resumo, selectedMonth }) {
   const { rows = [], totais, totalGeral } = resumo || {};
@@ -32,10 +31,12 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
                 <th colSpan={2} className="px-6 pt-3 pb-1 text-center text-xs font-black text-green-700 uppercase">Consultas</th>
                 <th colSpan={2} className="px-6 pt-3 pb-1 text-center text-xs font-black text-purple-700 uppercase">Ambulatórios</th>
                 <th colSpan={2} className="px-6 pt-3 pb-1 text-center text-xs font-black text-amber-700 uppercase">Cirurgias</th>
-                <th rowSpan={2} className="px-6 py-3 text-right text-xs font-black text-blue-700 uppercase align-middle">Total</th>
+                <th rowSpan={2} className="px-4 py-3 text-right text-xs font-black text-muted-foreground uppercase align-middle">Valor Bruto</th>
+                <th rowSpan={2} className="px-4 py-3 text-right text-xs font-black text-muted-foreground uppercase align-middle">Descontos</th>
+                <th rowSpan={2} className="px-6 py-3 text-right text-xs font-black text-blue-700 uppercase align-middle">Total Líquido</th>
               </tr>
               <tr>
-                {['Quantidade', 'Valor', 'Quantidade', 'Valor', 'Quantidade', 'Valor', 'Quantidade', 'Valor'].map((rotulo, indice) => (
+                {['Quantidade', 'Líquido', 'Quantidade', 'Líquido', 'Quantidade', 'Líquido', 'Quantidade', 'Líquido'].map((rotulo, indice) => (
                   <th key={`${rotulo}-${indice}`} className="px-4 pb-3 pt-1 text-right text-[10px] font-black text-slate-500 uppercase">
                     {rotulo}
                   </th>
@@ -54,14 +55,9 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
                   <td className="px-6 py-4 text-sm text-right text-slate-700">{brl(row.valorAmbulatorios)}</td>
                   <td className="px-6 py-4 text-sm text-right text-slate-600">{row.cirurgias}</td>
                   <td className="px-6 py-4 text-sm text-right text-slate-700">{brl(row.valorCirurgias)}</td>
-                  <td className="px-6 py-4 text-sm text-right font-black text-blue-600">
-                    {brl(centavos(
-                      (Number(row.valorPlantoes) || 0)
-                      + (Number(row.valorConsultas) || 0)
-                      + (Number(row.valorAmbulatorios) || 0)
-                      + (Number(row.valorCirurgias) || 0)
-                    ))}
-                  </td>
+                  <td className="px-4 py-4 text-sm text-right text-foreground">{brl(row.valorBruto)}</td>
+                  <td className="px-4 py-4 text-sm text-right text-foreground">{brl(row.valorDescontos)}</td>
+                  <td className="px-6 py-4 text-sm text-right font-black text-blue-600">{brl(row.valorLiquido)}</td>
                 </tr>
               ))}
             </tbody>
@@ -76,6 +72,8 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{brl(totais.valorAmbulatorios)}</td>
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{totais.cirurgias}</td>
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{brl(totais.valorCirurgias)}</td>
+                <td className="px-4 py-4 text-sm text-right font-black text-foreground">{brl(totais.valorBruto)}</td>
+                <td className="px-4 py-4 text-sm text-right font-black text-foreground">{brl(totais.valorDescontos)}</td>
                 <td className="px-6 py-4 text-sm text-right font-black text-blue-700">{brl(totalGeral)}</td>
               </tr>
             </tfoot>
