@@ -9,6 +9,7 @@ import { formatQuantity } from '@/lib/quantity';
 import useFinancialFilters from '@/components/finance/useFinancialFilters';
 import FinancePeriodFilter from '@/components/finance/FinancePeriodFilter';
 import ConsultasDetalheModal from '@/components/finance/ConsultasDetalheModal';
+import FinanceCategoryTotals from '@/components/finance/FinanceCategoryTotals';
 
 
 const PERIOD_LABELS = { consultas: 'Período de consultas', cirurgias: 'Cirurgias do convênio' };
@@ -45,9 +46,9 @@ export default function Finance() {
   const financialSummary = report?.summary || [];
   const doctorOptions = report?.doctorOptions || [];
   const hospitalOptions = report?.hospitalOptions || [];
-  const totals = report?.totals || { quantity: 0, grossValue: 0, discountValue: 0, netValue: 0 };
+  const totals = report?.totals || { quantity: 0, plantoes: 0, plantoesEquivalentes12h: 0, consultas: 0, ambulatorios: 0, cirurgias: 0, grossValue: 0, discountValue: 0, netValue: 0 };
 
-  const equivalenteDoze = report?.monthlyReport?.totais.plantoes || 0;
+  const equivalenteDoze = totals.plantoesEquivalentes12h || 0;
 
   const sincronizarProcedimentos = async () => {
     setIsSyncing(true);
@@ -177,6 +178,8 @@ export default function Finance() {
           <p className="text-3xl font-black text-blue-600 dark:text-blue-400">R$ {totals.netValue.toFixed(2)}</p>
         </div>
       </div>
+
+      <FinanceCategoryTotals totals={totals} />
 
       <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-md">
         <h2 className="text-lg font-black text-slate-900 dark:text-white mb-4">Filtros</h2>

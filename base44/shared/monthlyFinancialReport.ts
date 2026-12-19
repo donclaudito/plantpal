@@ -1,55 +1,44 @@
-import { money, twelveHourWeight } from './shiftPricing.ts';
+import { money } from './shiftPricing.ts';
+import { addFinancialItem, emptyFinancialTotals, financialTotals, roundFinancialTotals } from './financialTotals.ts';
 
-const empty = () => ({
-  plantoes: 0, registrosPlantoes: 0, plantoes6h: 0, plantoes12h: 0,
-  consultas: 0, ambulatorios: 0, cirurgias: 0, horasConsultas: 0,
-  valorPlantoes: 0, valorConsultas: 0, valorAmbulatorios: 0, valorCirurgias: 0,
-  valorBruto: 0, valorDescontos: 0, valorLiquido: 0,
-});
+// Mesmo cálculo de Finanças: cada mês usa a função única e só muda a
+// apresentação (plantões em equivalentes de 12h, 6h = 0,5).
+const rowFromTotals = (mes, totals) => {
+  const values = roundFinancialTotals(totals);
+  return {
+    mes,
+    plantoes: values.plantoesEquivalentes12h,
+    registrosPlantoes: values.registrosPlantoes,
+    plantoes6h: values.plantoes6h,
+    plantoes12h: values.plantoes12h,
+    consultas: values.consultas,
+    ambulatorios: values.ambulatorios,
+    cirurgias: values.cirurgias,
+    horasConsultas: 0,
+    valorPlantoes: values.valorPlantoes,
+    valorConsultas: values.valorConsultas,
+    valorAmbulatorios: values.valorAmbulatorios,
+    valorCirurgias: values.valorCirurgias,
+    valorBruto: values.grossValue,
+    valorDescontos: values.discountValue,
+    valorLiquido: values.netValue,
+  };
+};
 
-// Mesmos valores líquidos de Finanças; apenas a contagem dos plantões
-// é convertida em unidades de 12h. As outras categorias não são convertidas.
 export function monthlyFinancialReport(summary = [], selectedMonth = '') {
   const months = new Map();
   for (const item of summary) {
     const monthKey = item.monthKey || selectedMonth;
     if (!monthKey) continue;
-    if (!months.has(monthKey)) months.set(monthKey, { mes: monthKey, ...empty() });
-    const row = months.get(monthKey);
-    row.valorBruto += Number(item.grossValue) || 0;
-    row.valorDescontos += Number(item.discountValue) || 0;
-    row.valorLiquido += Number(item.netValue) || 0;
-    const quantity = Number(item.quantity) || 0;
-    const netValue = Number(item.netValue) || 0;
-    if (item.period === 'cirurgias') {
-      row.cirurgias += quantity;
-      row.valorCirurgias += netValue;
-    } else if (item.shiftType === 'CONSULTAS') {
-      row.consultas += quantity;
-      row.valorConsultas += netValue;
-    } else if (['AMBULATORIO SUS', 'AMBULATORIO CONVENIO'].includes(item.shiftType)) {
-      row.ambulatorios += quantity;
-      row.valorAmbulatorios += netValue;
-    } else {
-      row.registrosPlantoes += quantity;
-      row.plantoes += quantity * twelveHourWeight(item.period);
-      if (item.period === '6h') row.plantoes6h += quantity;
-      if (item.period === '12h') row.plantoes12h += quantity;
-      row.valorPlantoes += netValue;
-    }
+    if (!months.has(monthKey)) months.set(monthKey, emptyFinancialTotals());
+    addFinancialItem(months.get(monthKey), item);
   }
-  const fields = Object.keys(empty());
-  const rows = Array.from(months.values()).map(row => {
-    for (const field of fields) row[field] = money(row[field]);
-    return row;
-  }).sort((a, b) => b.mes.localeCompare(a.mes));
-  const totais = empty();
-  for (const row of rows) {
-    for (const field of fields) totais[field] = money(totais[field] + row[field]);
-  }
+  const rows = Array.from(months, ([mes, totals]) => rowFromTotals(mes, totals))
+    .sort((a, b) => b.mes.localeCompare(a.mes));
+  const totais = rowFromTotals('', financialTotals(summary));
   return {
     rows,
     totais,
-    totalGeral: totais.valorLiquido,
+    totalGeral: money(totais.valorLiquido),
   };
 }
