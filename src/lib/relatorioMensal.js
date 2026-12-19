@@ -6,7 +6,7 @@ import { normalizarNome, normalizarHospital } from '@/lib/shiftFilters';
 
 const centavos = (valor) => Math.round((Number(valor) || 0) * 100) / 100;
 
-const vazio = () => ({ plantoes: 0, consultas: 0, ambulatorios: 0, cirurgias: 0, horasConsultas: 0, valorPlantoes: 0, valorCirurgias: 0 });
+const vazio = () => ({ plantoes: 0, consultas: 0, ambulatorios: 0, cirurgias: 0, horasConsultas: 0, valorPlantoes: 0, valorConsultas: 0, valorCirurgias: 0 });
 
 // Médico + hospital + dia identificam um atendimento de consultas, que pode
 // chegar como plantão, como procedimento ou como os dois.
@@ -109,6 +109,7 @@ export const resumoDoMes = (resumo, mes) => {
         cirurgias: row.cirurgias,
         horasConsultas: row.horasConsultas,
         valorPlantoes: row.valorPlantoes,
+        valorConsultas: row.valorConsultas,
         valorCirurgias: row.valorCirurgias,
       }
     : vazio();
