@@ -23,18 +23,19 @@ const Card = ({ titulo, quantidade, valor, horas, tom, detalhePlantoes }) => (
   </div>
 );
 
-export default function RelatorioTotais({ plantoes, consultas, ambulatorios, cirurgias, total, periodo }) {
+export default function RelatorioTotais({ plantoes, consultas, ambulatoriosSus, ambulatoriosConvenio, cirurgias, total, periodo }) {
   return (
     <div className="space-y-3">
       <p className="text-xs font-black text-slate-500 uppercase">Total em {periodo}</p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         <Card titulo="Plantões" quantidade={plantoes.quantidade} valor={plantoes.valor} detalhePlantoes={plantoes} tom="text-slate-900" />
         <Card titulo="Consultas" quantidade={consultas.quantidade} valor={consultas.valor} horas={consultas.horas} tom="text-green-600" />
-        <Card titulo="Ambulatórios" quantidade={ambulatorios.quantidade} valor={ambulatorios.valor} tom="text-purple-600" />
+        <Card titulo="Ambulatório SUS" quantidade={ambulatoriosSus.quantidade} valor={ambulatoriosSus.valor} tom="text-blue-600" />
+        <Card titulo="Ambulatório Convênio" quantidade={ambulatoriosConvenio.quantidade} valor={ambulatoriosConvenio.valor} tom="text-purple-600" />
         <Card titulo="Cirurgias" quantidade={cirurgias.quantidade} valor={cirurgias.valor} tom="text-amber-600" />
         <Card
           titulo="Total Líquido"
-          quantidade={(plantoes.registros || 0) + consultas.quantidade + ambulatorios.quantidade + cirurgias.quantidade}
+          quantidade={(plantoes.registros || 0) + consultas.quantidade + ambulatoriosSus.quantidade + ambulatoriosConvenio.quantidade + cirurgias.quantidade}
           valor={total}
           tom="text-blue-600"
         />

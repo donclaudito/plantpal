@@ -86,6 +86,8 @@ export function financialViews(summary) {
     plantoes12h: canon.plantoes12h,
     consultas: canon.consultas,
     ambulatorios: canon.ambulatorios,
+    ambulatoriosSus: canon.ambulatoriosSus,
+    ambulatoriosConvenio: canon.ambulatoriosConvenio,
     cirurgias: canon.cirurgias,
     grossValue: canon.grossValue,
     discountValue: canon.discountValue,

@@ -191,11 +191,12 @@ export default function Relatorios() {
     csv += `Período financeiro: ${selectedPeriod === 'all' ? 'Todos' : selectedPeriod}\n\n`;
 
     csv += '--- GANHOS POR MÊS ---\n';
-    csv += 'Mês,Plantões equivalentes (12h),Líquido Plantões,Consultas,Líquido Consultas,Ambulatórios,Líquido Ambulatórios,Cirurgias,Líquido Cirurgias,Valor Bruto,Descontos,Total Líquido\n';
+    csv += 'Mês,Plantões equivalentes (12h),Líquido Plantões,Consultas,Líquido Consultas,Ambulatório SUS,Líquido Ambulatório SUS,Ambulatório Convênio,Líquido Ambulatório Convênio,Cirurgias,Líquido Cirurgias,Valor Bruto,Descontos,Total Líquido\n';
     const linhaMensal = (row, label) => [
       `"${label}"`, row.plantoes, Number(row.valorPlantoes || 0).toFixed(2),
       row.consultas, Number(row.valorConsultas || 0).toFixed(2),
-      row.ambulatorios, Number(row.valorAmbulatorios || 0).toFixed(2),
+      row.ambulatoriosSus || 0, Number(row.valorAmbulatoriosSus || 0).toFixed(2),
+      row.ambulatoriosConvenio || 0, Number(row.valorAmbulatoriosConvenio || 0).toFixed(2),
       row.cirurgias, Number(row.valorCirurgias || 0).toFixed(2),
       Number(row.valorBruto || 0).toFixed(2), Number(row.valorDescontos || 0).toFixed(2),
       Number(row.valorLiquido || 0).toFixed(2),
@@ -284,7 +285,8 @@ export default function Relatorios() {
           valor: totaisDoMes.valorConsultas,
           horas: totaisDoMes.horasConsultas,
         }}
-        ambulatorios={{ quantidade: totaisDoMes.ambulatorios, valor: totaisDoMes.valorAmbulatorios }}
+        ambulatoriosSus={{ quantidade: totaisDoMes.ambulatoriosSus || 0, valor: totaisDoMes.valorAmbulatoriosSus || 0 }}
+        ambulatoriosConvenio={{ quantidade: totaisDoMes.ambulatoriosConvenio || 0, valor: totaisDoMes.valorAmbulatoriosConvenio || 0 }}
         cirurgias={{ quantidade: totaisDoMes.cirurgias, valor: totaisDoMes.valorCirurgias }}
         total={totaisDoMes.valorLiquido || 0}
         periodo={periodoLabel}

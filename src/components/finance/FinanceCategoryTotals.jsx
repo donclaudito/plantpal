@@ -12,7 +12,7 @@ const Stat = ({ titulo, quantidade, detalhe, tom }) => (
 export default function FinanceCategoryTotals({ totals }) {
   const registros = totals.plantoes || 0;
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
       <Stat
         titulo="Plantões (12h)"
         quantidade={totals.plantoesEquivalentes12h || 0}
@@ -20,7 +20,8 @@ export default function FinanceCategoryTotals({ totals }) {
         tom="text-foreground"
       />
       <Stat titulo="Consultas" quantidade={totals.consultas || 0} tom="text-green-600 dark:text-green-400" />
-      <Stat titulo="Ambulatórios" quantidade={totals.ambulatorios || 0} tom="text-purple-600 dark:text-purple-400" />
+      <Stat titulo="Ambulatório SUS" quantidade={totals.ambulatoriosSus || 0} tom="text-blue-600 dark:text-blue-400" />
+      <Stat titulo="Ambulatório Convênio" quantidade={totals.ambulatoriosConvenio || 0} tom="text-purple-600 dark:text-purple-400" />
       <Stat titulo="Cirurgias" quantidade={totals.cirurgias || 0} tom="text-amber-600 dark:text-amber-400" />
     </div>
   );

@@ -29,11 +29,20 @@ export const shiftTypeKey = (value) => {
 };
 export const periodKey = (value) => String(value || '').trim().toLowerCase();
 // Categoria financeira do registo: um período de consultas é sempre consultas,
-// seja qual for o tipo escrito no plantão.
+// seja qual for o tipo escrito no plantão. O ambulatório é a exceção: mantém a
+// unidade (SUS ou Convênio), porque é contado à parte das consultas.
 export const shiftCategory = (shift, period = '') => {
   const normalized = periodKey(period || shift?.period);
-  if (normalized === 'consultas') return 'CONSULTAS';
-  return shiftTypeKey(shift?.shift_type) || 'PLANTAO';
+  const tipo = shiftTypeKey(shift?.shift_type);
+  if (tipo === 'AMBULATORIO SUS' || tipo === 'AMBULATORIO CONVENIO') return tipo;
+  if (normalized === 'consultas') {
+    // Um período de consultas feito numa unidade de ambulatório pertence ao
+    // ambulatório (SUS ou Convênio), mesmo que o tipo só diga "consultas".
+    const unidade = hospitalKey(shift?.hospital);
+    if (unidade.includes('AMBULATORIO')) return unidade.includes('CONVENIO') ? 'AMBULATORIO CONVENIO' : 'AMBULATORIO SUS';
+    return 'CONSULTAS';
+  }
+  return tipo || 'PLANTAO';
 };
 const SHIFT_CATEGORY_LABELS = {
   DIURNO: 'Diurno',

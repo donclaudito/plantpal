@@ -1,15 +1,22 @@
-import { money, twelveHourWeight } from './shiftPricing.ts';
+import { money, twelveHourWeight, hospitalKey } from './shiftPricing.ts';
 
 // Cálculo único do financeiro: a mesma classificação e as mesmas somas
 // alimentam o painel de Finanças e o Relatório, para que os totais batam.
+// Os ambulatórios são contados à parte das consultas e separados por unidade
+// (SUS e Convênio); `ambulatorios` continua a ser a soma das duas.
 export const financialCategory = (item) => {
   const period = String(item?.period || '').trim().toLowerCase();
   const shiftType = String(item?.shiftType || '').trim().toUpperCase();
   if (period === 'cirurgias' || shiftType === 'CIRURGIA') return 'cirurgias';
-  if (period === 'consultas' || shiftType === 'CONSULTAS') return 'consultas';
-  if (shiftType.startsWith('AMBULATORIO')) return 'ambulatorios';
-  return 'plantoes';
+  const consultas = period === 'consultas' || shiftType === 'CONSULTAS';
+  const unidade = shiftType.includes('AMBULATORIO')
+    ? shiftType
+    : consultas ? hospitalKey(item?.hospitalName || '') : '';
+  if (unidade.includes('AMBULATORIO')) return unidade.includes('CONVENIO') ? 'ambulatoriosConvenio' : 'ambulatoriosSus';
+  return consultas ? 'consultas' : 'plantoes';
 };
+
+const AMBULATORIOS = ['ambulatoriosSus', 'ambulatoriosConvenio'];
 
 export const emptyFinancialTotals = () => ({
   registrosPlantoes: 0,
@@ -18,10 +25,14 @@ export const emptyFinancialTotals = () => ({
   plantoes12h: 0,
   consultas: 0,
   ambulatorios: 0,
+  ambulatoriosSus: 0,
+  ambulatoriosConvenio: 0,
   cirurgias: 0,
   valorPlantoes: 0,
   valorConsultas: 0,
   valorAmbulatorios: 0,
+  valorAmbulatoriosSus: 0,
+  valorAmbulatoriosConvenio: 0,
   valorCirurgias: 0,
   grossValue: 0,
   discountValue: 0,
@@ -41,6 +52,10 @@ export const addFinancialItem = (totals, item) => {
   } else {
     totals[category] += quantity;
     totals[`valor${category.charAt(0).toUpperCase()}${category.slice(1)}`] += net;
+    if (AMBULATORIOS.includes(category)) {
+      totals.ambulatorios += quantity;
+      totals.valorAmbulatorios += net;
+    }
   }
   totals.grossValue += Number(item.grossValue) || 0;
   totals.discountValue += Number(item.discountValue) || 0;

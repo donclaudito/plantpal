@@ -46,7 +46,7 @@ export default function Finance() {
   const financialSummary = report?.summary || [];
   const doctorOptions = report?.doctorOptions || [];
   const hospitalOptions = report?.hospitalOptions || [];
-  const totals = report?.totals || { quantity: 0, plantoes: 0, plantoesEquivalentes12h: 0, consultas: 0, ambulatorios: 0, cirurgias: 0, grossValue: 0, discountValue: 0, netValue: 0 };
+  const totals = report?.totals || { quantity: 0, plantoes: 0, plantoesEquivalentes12h: 0, consultas: 0, ambulatorios: 0, ambulatoriosSus: 0, ambulatoriosConvenio: 0, cirurgias: 0, grossValue: 0, discountValue: 0, netValue: 0 };
 
   const equivalenteDoze = totals.plantoesEquivalentes12h || 0;
 
