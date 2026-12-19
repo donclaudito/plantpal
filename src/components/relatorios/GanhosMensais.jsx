@@ -2,6 +2,7 @@ import React from 'react';
 import { formatMonthLabel } from '@/lib/dateKeys';
 import { formatarHoras } from '@/lib/shiftHours';
 import QuantidadePlantoes from '@/components/relatorios/QuantidadePlantoes';
+import CelulasAmbulatorioSus from '@/components/relatorios/CelulasAmbulatorioSus';
 
 const comHoras = (quantidade, horas) =>
   horas > 0 ? `${quantidade} · ${formatarHoras(horas)}h` : String(quantidade);
@@ -47,7 +48,7 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
               <tr>
                 {Array.from({ length: 10 }, (_, indice) => (
                   <th key={indice} className="px-4 pb-3 pt-1 text-right text-[10px] font-black text-slate-500 uppercase">
-                    {indice % 2 === 0 ? 'Quantidade' : 'Líquido'}
+                    {indice === 4 ? 'Consultas atendidas' : indice === 5 ? 'Bruto / Líquido' : indice % 2 === 0 ? 'Quantidade' : 'Líquido'}
                   </th>
                 ))}
               </tr>
@@ -60,8 +61,7 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
                   <CelulaValor valor={row.valorPlantoes} />
                   <td className="px-6 py-4 text-sm text-right text-slate-600">{comHoras(row.consultas, row.horasConsultas)}</td>
                   <CelulaValor valor={row.valorConsultas} />
-                  <CelulaQuantidade valor={row.ambulatoriosSus || 0} />
-                  <CelulaValor valor={row.valorAmbulatoriosSus} />
+                  <CelulasAmbulatorioSus row={row} />
                   <CelulaQuantidade valor={row.ambulatoriosConvenio || 0} />
                   <CelulaValor valor={row.valorAmbulatoriosConvenio} />
                   <CelulaQuantidade valor={row.cirurgias} />
@@ -79,8 +79,7 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
                 <CelulaValor valor={totais.valorPlantoes} negrito />
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{comHoras(totais.consultas, totais.horasConsultas)}</td>
                 <CelulaValor valor={totais.valorConsultas} negrito />
-                <td className="px-4 py-4 text-sm text-right font-black text-slate-900">{totais.ambulatoriosSus || 0}</td>
-                <CelulaValor valor={totais.valorAmbulatoriosSus} negrito />
+                <CelulasAmbulatorioSus row={totais} />
                 <td className="px-4 py-4 text-sm text-right font-black text-slate-900">{totais.ambulatoriosConvenio || 0}</td>
                 <CelulaValor valor={totais.valorAmbulatoriosConvenio} negrito />
                 <td className="px-4 py-4 text-sm text-right font-black text-slate-900">{totais.cirurgias}</td>

@@ -1,9 +1,9 @@
 import { money } from './shiftPricing.ts';
-import { addFinancialItem, emptyFinancialTotals, financialTotals, roundFinancialTotals } from './financialTotals.ts';
+import { addFinancialItem, emptyFinancialTotals, financialCategory, financialTotals, roundFinancialTotals } from './financialTotals.ts';
 
 // Mesmo cálculo de Finanças: cada mês usa a função única e só muda a
 // apresentação (plantões em equivalentes de 12h, 6h = 0,5).
-const rowFromTotals = (mes, totals) => {
+const rowFromTotals = (mes, totals, unitValues = []) => {
   const values = roundFinancialTotals(totals);
   return {
     mes,
@@ -14,6 +14,10 @@ const rowFromTotals = (mes, totals) => {
     consultas: values.consultas,
     ambulatorios: values.ambulatorios,
     ambulatoriosSus: values.ambulatoriosSus,
+    consultasAtendidasSus: values.consultasAtendidasSus,
+    valorBrutoAmbulatoriosSus: values.valorBrutoAmbulatoriosSus,
+    valorDescontosAmbulatoriosSus: values.valorDescontosAmbulatoriosSus,
+    valoresConsultaAmbulatorioSus: [...unitValues].sort((a, b) => a - b),
     ambulatoriosConvenio: values.ambulatoriosConvenio,
     cirurgias: values.cirurgias,
     horasConsultas: 0,
@@ -30,16 +34,23 @@ const rowFromTotals = (mes, totals) => {
 };
 
 export function monthlyFinancialReport(summary = [], selectedMonth = '') {
-  const months = new Map();
+  const months = new Map(), ratesByMonth = new Map(), allRates = new Set();
   for (const item of summary) {
     const monthKey = item.monthKey || selectedMonth;
     if (!monthKey) continue;
     if (!months.has(monthKey)) months.set(monthKey, emptyFinancialTotals());
     addFinancialItem(months.get(monthKey), item);
+    if (financialCategory(item) === 'ambulatoriosSus') {
+      if (!ratesByMonth.has(monthKey)) ratesByMonth.set(monthKey, new Set());
+      for (const rate of item.consultationUnitValues || []) {
+        ratesByMonth.get(monthKey).add(rate);
+        allRates.add(rate);
+      }
+    }
   }
-  const rows = Array.from(months, ([mes, totals]) => rowFromTotals(mes, totals))
+  const rows = Array.from(months, ([mes, totals]) => rowFromTotals(mes, totals, ratesByMonth.get(mes)))
     .sort((a, b) => b.mes.localeCompare(a.mes));
-  const totais = rowFromTotals('', financialTotals(summary));
+  const totais = rowFromTotals('', financialTotals(summary), allRates);
   return {
     rows,
     totais,

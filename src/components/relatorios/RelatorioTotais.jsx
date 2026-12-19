@@ -1,6 +1,7 @@
 import React from 'react';
 import { formatarHoras } from '@/lib/shiftHours';
 import QuantidadePlantoes from '@/components/relatorios/QuantidadePlantoes';
+import AmbulatorioSusCard from '@/components/relatorios/AmbulatorioSusCard';
 
 const brl = (valor) => Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -30,7 +31,7 @@ export default function RelatorioTotais({ plantoes, consultas, ambulatoriosSus, 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         <Card titulo="Plantões" quantidade={plantoes.quantidade} valor={plantoes.valor} detalhePlantoes={plantoes} tom="text-slate-900" />
         <Card titulo="Consultas" quantidade={consultas.quantidade} valor={consultas.valor} horas={consultas.horas} tom="text-green-600" />
-        <Card titulo="Ambulatório SUS" quantidade={ambulatoriosSus.quantidade} valor={ambulatoriosSus.valor} tom="text-blue-600" />
+        <AmbulatorioSusCard dados={ambulatoriosSus} />
         <Card titulo="Ambulatório Convênio" quantidade={ambulatoriosConvenio.quantidade} valor={ambulatoriosConvenio.valor} tom="text-purple-600" />
         <Card titulo="Cirurgias" quantidade={cirurgias.quantidade} valor={cirurgias.valor} tom="text-amber-600" />
         <Card

@@ -33,11 +33,16 @@ export function summarizeShifts(context, rows, allMonths, surgeryRows = []) {
     const shiftType = shiftCategory(row, period);
     const monthKey = allMonths ? monthKeyOfDate(row.date) : '';
     const key = JSON.stringify([quote.doctorId || normalizeName(row.doctor_name), quote.hospitalId || hospitalKey(row.hospital), shiftType, period, monthKey]);
-    if (!grouped.has(key)) grouped.set(key, { doctorId: quote.doctorId, hospitalId: quote.hospitalId, doctorName: quote.doctorName, hospitalName: quote.hospitalName, period, shiftType, shiftTypeLabel: shiftCategoryLabel(shiftType), monthKey, quantity: 0, grossValue: 0, discountValue: 0, netValue: 0, discountDetails: [] });
+    if (!grouped.has(key)) grouped.set(key, { doctorId: quote.doctorId, hospitalId: quote.hospitalId, doctorName: quote.doctorName, hospitalName: quote.hospitalName, period, shiftType, shiftTypeLabel: shiftCategoryLabel(shiftType), monthKey, quantity: 0, consultationsQuantity: 0, consultationUnitValues: [], grossValue: 0, discountValue: 0, netValue: 0, discountDetails: [] });
     const item = grouped.get(key);
     // Quantidade é o número real de plantões (um de 6h conta como um), para
     // bater com o que aparece na agenda.
     item.quantity = money(item.quantity + row.count);
+    if (period === 'consultas') {
+      item.consultationsQuantity = money(item.consultationsQuantity + (Number(row.quantidade_consultas) || 0) * multiplier);
+      const unitValue = money(quote.unitValue || row.valor_consulta);
+      if (unitValue > 0 && !item.consultationUnitValues.includes(unitValue)) item.consultationUnitValues.push(unitValue);
+    }
     item.grossValue += quote.configured || quote.manual ? money(quote.baseValue * multiplier) : money(row.sum_value);
     item.discountValue += money(quote.discountValue * multiplier);
     for (const detail of quote.details) {

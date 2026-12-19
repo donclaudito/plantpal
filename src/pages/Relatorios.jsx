@@ -69,7 +69,7 @@ export default function Relatorios() {
   // com o detalhe do mês escolhido: uma só leitura serve a página toda, o que
   // evita estourar o limite de leituras do servidor.
   const { data: financeiroMensal, isPending: loadingFinanceiroMensal, error: erroFinanceiroMensal, refetch: recarregarFinanceiroMensal } = useQuery({
-    queryKey: ['finance', 'mensal', 'conferencia', user?.email, selectedDoctor, selectedHospital, selectedPeriod, selectedMonth],
+    queryKey: ['finance', 'mensal', 'conferencia', 'sus-bruto-consultas', user?.email, selectedDoctor, selectedHospital, selectedPeriod, selectedMonth],
     queryFn: () => pedirFinanceiro({
       allMonths: true,
       detailMonth: mesSelecionado ? selectedMonth : '',
@@ -145,11 +145,13 @@ export default function Relatorios() {
     csv += `Período financeiro: ${selectedPeriod === 'all' ? 'Todos' : selectedPeriod}\n\n`;
 
     csv += '--- GANHOS POR MÊS ---\n';
-    csv += 'Mês,Plantões equivalentes (12h),Líquido Plantões,Consultas,Líquido Consultas,Ambulatório SUS,Líquido Ambulatório SUS,Ambulatório Convênio,Líquido Ambulatório Convênio,Cirurgias,Líquido Cirurgias,Valor Bruto,Descontos,Total Líquido\n';
+    csv += 'Mês,Plantões equivalentes (12h),Líquido Plantões,Consultas,Líquido Consultas,Registros Ambulatório SUS,Consultas atendidas SUS,Valores unitários SUS,Bruto Ambulatório SUS,Descontos Ambulatório SUS,Líquido Ambulatório SUS,Ambulatório Convênio,Líquido Ambulatório Convênio,Cirurgias,Líquido Cirurgias,Valor Bruto,Descontos,Total Líquido\n';
     const linhaMensal = (row, label) => [
       `"${label}"`, row.plantoes, Number(row.valorPlantoes || 0).toFixed(2),
       row.consultas, Number(row.valorConsultas || 0).toFixed(2),
-      row.ambulatoriosSus || 0, Number(row.valorAmbulatoriosSus || 0).toFixed(2),
+      row.ambulatoriosSus || 0, row.consultasAtendidasSus || 0,
+      `"${(row.valoresConsultaAmbulatorioSus || []).map(value => Number(value).toFixed(2)).join(' / ')}"`,
+      Number(row.valorBrutoAmbulatoriosSus || 0).toFixed(2), Number(row.valorDescontosAmbulatoriosSus || 0).toFixed(2), Number(row.valorAmbulatoriosSus || 0).toFixed(2),
       row.ambulatoriosConvenio || 0, Number(row.valorAmbulatoriosConvenio || 0).toFixed(2),
       row.cirurgias, Number(row.valorCirurgias || 0).toFixed(2),
       Number(row.valorBruto || 0).toFixed(2), Number(row.valorDescontos || 0).toFixed(2),
@@ -238,7 +240,7 @@ export default function Relatorios() {
           valor: totaisDoMes.valorConsultas,
           horas: totaisDoMes.horasConsultas,
         }}
-        ambulatoriosSus={{ quantidade: totaisDoMes.ambulatoriosSus || 0, valor: totaisDoMes.valorAmbulatoriosSus || 0 }}
+        ambulatoriosSus={{ quantidade: totaisDoMes.ambulatoriosSus || 0, consultas: totaisDoMes.consultasAtendidasSus || 0, valoresConsulta: totaisDoMes.valoresConsultaAmbulatorioSus || [], bruto: totaisDoMes.valorBrutoAmbulatoriosSus || 0, descontos: totaisDoMes.valorDescontosAmbulatoriosSus || 0, valor: totaisDoMes.valorAmbulatoriosSus || 0 }}
         ambulatoriosConvenio={{ quantidade: totaisDoMes.ambulatoriosConvenio || 0, valor: totaisDoMes.valorAmbulatoriosConvenio || 0 }}
         cirurgias={{ quantidade: totaisDoMes.cirurgias, valor: totaisDoMes.valorCirurgias }}
         total={totaisDoMes.valorLiquido || 0}
