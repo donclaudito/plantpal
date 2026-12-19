@@ -163,7 +163,10 @@ export function quoteShift(context, shift, porDia = false) {
   const diaDeConsultas = periodKey(shift.period) === 'consultas';
   const porConsulta = consultations || diaDeConsultas;
   const quantity = porConsulta ? Math.max(0, Number(shift.quantidade_consultas) || 0) : 0;
-  const unitValue = porConsulta ? money(shift.valor_consulta) || consultationUnitValue(rate, shift) || (porDia ? consultationFallbackValue(rate) : 0) : 0;
+  // Ambulatório SUS: o dia vale sempre as consultas atendidas vezes o valor
+  // unitário configurado para a unidade, mesmo que o registo traga outro valor.
+  const valorConfiguradoSus = shiftCategory(shift, shift.period) === 'AMBULATORIO SUS' ? consultationFallbackValue(rate) : 0;
+  const unitValue = porConsulta ? valorConfiguradoSus || money(shift.valor_consulta) || consultationUnitValue(rate, shift) || (porDia ? consultationFallbackValue(rate) : 0) : 0;
   const consultationsBase = quantity > 0 && unitValue > 0 ? money(quantity * unitValue) : 0;
   const baseValue = manual ? money(shift.valor_bruto_informado) : porDia && diaDeConsultas ? consultationsBase : consultationsBase > 0 ? consultationsBase : rate ? periodValue(rate, shift.period) : money(shift.value);
   const details = rate || manual ? context.discounts.filter(d => d.tipo_desconto === 'percentual' && appliesTo(d, parties.doctorId, parties.hospitalId, parties.hospitalName, context)).map(d => ({ descricao: d.descricao, tipo: d.tipo_desconto, valor_config: d.valor_desconto, valor_calculado: money(baseValue * d.valor_desconto / 100) })) : [];
