@@ -49,6 +49,13 @@ export default function Finance() {
   const hospitalOptions = report?.hospitalOptions || [];
   const totals = report?.totals || { quantity: 0, grossValue: 0, discountValue: 0, netValue: 0 };
 
+  // Equivalente em plantões de 12h: cada plantão de 6h vale metade de um de 12h.
+  const equivalenteDoze = financialSummary.reduce((acc, item) => {
+    const horas = parseInt(String(item.period || '').replace('h', ''), 10);
+    if (horas === 6 || horas === 12) return acc + (Number(item.quantity) || 0) * horas / 12;
+    return acc;
+  }, 0);
+
   const sincronizarProcedimentos = async () => {
     setIsSyncing(true);
     try {
@@ -326,7 +333,14 @@ export default function Finance() {
               <tfoot className="bg-slate-100 dark:bg-slate-700">
                 <tr>
                   <td colSpan="4" className="px-6 py-4 text-sm font-black text-slate-900 dark:text-white uppercase">Total</td>
-                  <td className="px-6 py-4 text-sm text-right font-black text-slate-900 dark:text-white">{formatQuantity(totals.quantity)}</td>
+                  <td className="px-6 py-4 text-right">
+                    <div className="text-sm font-black text-slate-900 dark:text-white">{formatQuantity(totals.quantity)}</div>
+                    {equivalenteDoze > 0 && (
+                      <div className="mt-1 inline-block px-2 py-0.5 rounded-md bg-blue-600 dark:bg-blue-500 text-white text-sm font-black uppercase tracking-wide">
+                        = {formatQuantity(equivalenteDoze)} de 12h
+                      </div>
+                    )}
+                  </td>
                   <td className="px-6 py-4 text-sm text-right font-black text-green-600 dark:text-green-400">R$ {totals.grossValue.toFixed(2)}</td>
                   <td className="px-6 py-4 text-sm text-right font-black text-red-600 dark:text-red-400">R$ {totals.discountValue.toFixed(2)}</td>
                   <td className="px-6 py-4 text-sm text-right font-black text-blue-600 dark:text-blue-400">R$ {totals.netValue.toFixed(2)}</td>
