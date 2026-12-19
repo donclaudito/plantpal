@@ -149,7 +149,7 @@ export function quoteSurgeries(context, row) {
   const discountValue = money(details.reduce((total, d) => total + d.valor_calculado, 0));
   return { ...parties, configurationId: rate.id, baseValue, discountValue, value: money(Math.max(0, baseValue - discountValue)), details };
 }
-export function quoteShift(context, shift) {
+export function quoteShift(context, shift, porDia = false) {
   const parties = resolveParties(context, shift);
   const candidates = context.rates.filter(c => appliesTo(c, parties.doctorId, parties.hospitalId, parties.hospitalName, context)).sort((a, b) => {
     const score = c => (c.doctor_id ? 2 : 0) + hospitalMatch(c, parties.hospitalId, parties.hospitalName, context) * (c.tipo_calculo === 'por_periodo' ? 4 : 1);
@@ -158,10 +158,14 @@ export function quoteShift(context, shift) {
   const rate = candidates.find(c => c.tipo_calculo === 'por_periodo' || periodValue(c, shift.period) > 0);
   const manual = shift.usar_valor_informado === true && Number.isFinite(shift.valor_bruto_informado) && shift.valor_bruto_informado >= 0;
   const consultations = rate?.tipo_calculo === 'por_periodo';
-  const quantity = consultations ? Math.max(0, Number(shift.quantidade_consultas) || 0) : 0;
-  const unitValue = consultations ? money(shift.valor_consulta) || consultationUnitValue(rate, shift) : 0;
+  // Um dia de consultas vale pelas consultas feitas nesse dia, mesmo quando a
+  // tabela da unidade é de outro tipo (por plantão ou por cirurgia).
+  const diaDeConsultas = periodKey(shift.period) === 'consultas';
+  const porConsulta = consultations || diaDeConsultas;
+  const quantity = porConsulta ? Math.max(0, Number(shift.quantidade_consultas) || 0) : 0;
+  const unitValue = porConsulta ? money(shift.valor_consulta) || consultationUnitValue(rate, shift) || (porDia ? consultationFallbackValue(rate) : 0) : 0;
   const consultationsBase = quantity > 0 && unitValue > 0 ? money(quantity * unitValue) : 0;
-  const baseValue = manual ? money(shift.valor_bruto_informado) : consultationsBase > 0 ? consultationsBase : rate ? periodValue(rate, shift.period) : money(shift.value);
+  const baseValue = manual ? money(shift.valor_bruto_informado) : porDia && diaDeConsultas ? consultationsBase : consultationsBase > 0 ? consultationsBase : rate ? periodValue(rate, shift.period) : money(shift.value);
   const details = rate || manual ? context.discounts.filter(d => d.tipo_desconto === 'percentual' && appliesTo(d, parties.doctorId, parties.hospitalId, parties.hospitalName, context)).map(d => ({ descricao: d.descricao, tipo: d.tipo_desconto, valor_config: d.valor_desconto, valor_calculado: money(baseValue * d.valor_desconto / 100) })) : [];
   const discountValue = money(details.reduce((total, d) => total + d.valor_calculado, 0));
   return { ...parties, configured: !!rate, manual, billingMode: rate?.tipo_calculo || 'por_plantao', configurationId: rate?.id || null, estimatedBaseValue: rate ? periodValue(rate, shift.period) : 0, baseValue, discountValue, value: money(Math.max(0, baseValue - discountValue)), details, consultations, quantity, unitValue, consultationPeriod: consultationPeriod(shift) };

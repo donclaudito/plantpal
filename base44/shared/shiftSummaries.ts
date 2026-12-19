@@ -27,7 +27,7 @@ export function summarizeShifts(context, rows, allMonths, surgeryRows = []) {
     }
   }
   for (const row of rows) {
-    const quote = quoteShift(context, { ...row, value: 0 });
+    const quote = quoteShift(context, { ...row, value: 0 }, true);
     const multiplier = row.count;
     const period = quote.billingMode === 'por_periodo' ? 'consultas' : periodKey(row.period) || '12h';
     const shiftType = shiftCategory(row, period);
