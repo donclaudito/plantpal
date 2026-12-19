@@ -9,6 +9,7 @@ const vazio = () => ({
   cirurgias: 0,
   horasConsultas: 0,
   valorPlantoes: 0,
+  valorConsultas: 0,
   valorCirurgias: 0,
 });
 
@@ -34,12 +35,15 @@ export const resumirDoFinanceiro = (summary = []) => {
       return;
     }
 
-    // Como antes, o valor de plantões reúne tudo o que não é cirurgia
-    // (plantões, ambulatórios e períodos de consultas).
+    if (item.shiftType === 'CONSULTAS') {
+      row.consultas += quantidade;
+      row.valorConsultas += liquido;
+      return;
+    }
+
     row.valorPlantoes += liquido;
 
-    if (item.shiftType === 'CONSULTAS') row.consultas += quantidade;
-    else if (AMBULATORIOS.includes(item.shiftType)) row.ambulatorios += quantidade;
+    if (AMBULATORIOS.includes(item.shiftType)) row.ambulatorios += quantidade;
     else row.plantoes += quantidade;
   });
 
@@ -47,6 +51,7 @@ export const resumirDoFinanceiro = (summary = []) => {
     .map((row) => ({
       ...row,
       valorPlantoes: centavos(row.valorPlantoes),
+      valorConsultas: centavos(row.valorConsultas),
       valorCirurgias: centavos(row.valorCirurgias),
     }))
     .sort((a, b) => b.mes.localeCompare(a.mes));
@@ -59,10 +64,16 @@ export const resumirDoFinanceiro = (summary = []) => {
       cirurgias: acc.cirurgias + row.cirurgias,
       horasConsultas: acc.horasConsultas + row.horasConsultas,
       valorPlantoes: centavos(acc.valorPlantoes + row.valorPlantoes),
+      valorConsultas: centavos(acc.valorConsultas + row.valorConsultas),
       valorCirurgias: centavos(acc.valorCirurgias + row.valorCirurgias),
     }),
     vazio()
   );
 
-  return { rows, totais, totalGeral: centavos(totais.valorPlantoes + totais.valorCirurgias) };
+  // Total igual ao líquido da página Finanças: plantões + consultas + cirurgias.
+  return {
+    rows,
+    totais,
+    totalGeral: centavos(totais.valorPlantoes + totais.valorConsultas + totais.valorCirurgias),
+  };
 };

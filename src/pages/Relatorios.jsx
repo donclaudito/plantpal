@@ -177,11 +177,12 @@ export default function Relatorios() {
     csv += `Hospital: ${selectedHospital === 'all' ? 'Todos' : selectedHospital}\n\n`;
 
     csv += '--- GANHOS POR MÊS ---\n';
-    csv += 'Mês,Plantões,Consultas,Ambulatórios,Valor Plantões,Cirurgias,Valor Cirurgias,Total\n';
+    csv += 'Mês,Plantões,Consultas,Ambulatórios,Valor Plantões,Valor Consultas,Cirurgias,Valor Cirurgias,Total\n';
     resumo.rows.forEach((row) => {
-      csv += `"${formatMonthLabel(row.mes)}",${row.plantoes},${row.consultas},${row.ambulatorios},${row.valorPlantoes.toFixed(2)},${row.cirurgias},${row.valorCirurgias.toFixed(2)},${(row.valorPlantoes + row.valorCirurgias).toFixed(2)}\n`;
+      const totalDaLinha = (Number(row.valorPlantoes) || 0) + (Number(row.valorConsultas) || 0) + (Number(row.valorCirurgias) || 0);
+      csv += `"${formatMonthLabel(row.mes)}",${row.plantoes},${row.consultas},${row.ambulatorios},${row.valorPlantoes.toFixed(2)},${(Number(row.valorConsultas) || 0).toFixed(2)},${row.cirurgias},${row.valorCirurgias.toFixed(2)},${totalDaLinha.toFixed(2)}\n`;
     });
-    csv += `"TOTAL",${resumo.totais.plantoes},${resumo.totais.consultas},${resumo.totais.ambulatorios},${resumo.totais.valorPlantoes.toFixed(2)},${resumo.totais.cirurgias},${resumo.totais.valorCirurgias.toFixed(2)},${resumo.totalGeral.toFixed(2)}\n`;
+    csv += `"TOTAL",${resumo.totais.plantoes},${resumo.totais.consultas},${resumo.totais.ambulatorios},${resumo.totais.valorPlantoes.toFixed(2)},${(Number(resumo.totais.valorConsultas) || 0).toFixed(2)},${resumo.totais.cirurgias},${resumo.totais.valorCirurgias.toFixed(2)},${resumo.totalGeral.toFixed(2)}\n`;
 
     if (mesSelecionado) {
       csv += '\n--- POR HOSPITAL ---\n';
@@ -250,10 +251,18 @@ export default function Relatorios() {
 
       <RelatorioTotais
         plantoes={{ quantidade: totaisDoMes.plantoes, valor: totaisDoMes.valorPlantoes }}
-        consultas={{ quantidade: totaisDoMes.consultas, horas: totaisDoMes.horasConsultas }}
+        consultas={{
+          quantidade: totaisDoMes.consultas,
+          valor: totaisDoMes.valorConsultas,
+          horas: totaisDoMes.horasConsultas,
+        }}
         ambulatorios={{ quantidade: totaisDoMes.ambulatorios }}
         cirurgias={{ quantidade: totaisDoMes.cirurgias, valor: totaisDoMes.valorCirurgias }}
-        total={totaisDoMes.valorPlantoes + totaisDoMes.valorCirurgias}
+        total={
+          (Number(totaisDoMes.valorPlantoes) || 0)
+          + (Number(totaisDoMes.valorConsultas) || 0)
+          + (Number(totaisDoMes.valorCirurgias) || 0)
+        }
         periodo={periodoLabel}
       />
 

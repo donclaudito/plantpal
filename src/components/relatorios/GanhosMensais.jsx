@@ -31,6 +31,7 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
                 <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Consultas</th>
                 <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Ambulatórios</th>
                 <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Valor Plantões</th>
+                <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Valor Consultas</th>
                 <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Cirurgias</th>
                 <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Valor Cirurgias</th>
                 <th className="px-6 py-4 text-right text-xs font-black text-slate-900 uppercase">Total</th>
@@ -44,10 +45,11 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
                   <td className="px-6 py-4 text-sm text-right text-slate-600">{comHoras(row.consultas, row.horasConsultas)}</td>
                   <td className="px-6 py-4 text-sm text-right text-slate-600">{row.ambulatorios}</td>
                   <td className="px-6 py-4 text-sm text-right text-slate-700">{brl(row.valorPlantoes)}</td>
+                  <td className="px-6 py-4 text-sm text-right text-slate-700">{brl(row.valorConsultas)}</td>
                   <td className="px-6 py-4 text-sm text-right text-slate-600">{row.cirurgias}</td>
                   <td className="px-6 py-4 text-sm text-right text-slate-700">{brl(row.valorCirurgias)}</td>
                   <td className="px-6 py-4 text-sm text-right font-black text-blue-600">
-                    {brl(centavos(row.valorPlantoes + row.valorCirurgias))}
+                    {brl(centavos((Number(row.valorPlantoes) || 0) + (Number(row.valorConsultas) || 0) + (Number(row.valorCirurgias) || 0)))}
                   </td>
                 </tr>
               ))}
@@ -59,6 +61,7 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{comHoras(totais.consultas, totais.horasConsultas)}</td>
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{totais.ambulatorios}</td>
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{brl(totais.valorPlantoes)}</td>
+                <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{brl(totais.valorConsultas)}</td>
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{totais.cirurgias}</td>
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{brl(totais.valorCirurgias)}</td>
                 <td className="px-6 py-4 text-sm text-right font-black text-blue-700">{brl(totalGeral)}</td>
