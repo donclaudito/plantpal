@@ -17,6 +17,15 @@ const CORES = {
   padrao: { bg: 'bg-slate-200 dark:bg-slate-600/40', border: 'border-slate-400 dark:border-slate-500' },
 };
 
+// Consultas seguem a unidade onde são feitas: Ambulatório SUS fica em azul e
+// convênio em violeta, tal como os restantes cartões de ambulatório.
+const corDaUnidade = (hospital) => {
+  const unidade = normalizarNome(hospital);
+  if (unidade.includes('CONVENIO')) return 'ambulatorioConvenio';
+  if (unidade.includes('AMBUL') || unidade.includes('SUS')) return 'ambulatorioSus';
+  return 'consultas';
+};
+
 const tipoDeCor = (shift) => {
   const tipo = normalizarNome(shift?.shift_type);
   const periodo = normalizarNome(shift?.period);
@@ -25,7 +34,7 @@ const tipoDeCor = (shift) => {
     return tipo.includes('CONVENIO') ? 'ambulatorioConvenio' : 'ambulatorioSus';
   }
   if (tipo.includes('CIRURGIA')) return 'cirurgia';
-  if (tipo.includes('CONSULTA') || periodo === 'CONSULTAS') return 'consultas';
+  if (tipo.includes('CONSULTA') || periodo === 'CONSULTAS') return corDaUnidade(shift?.hospital);
   if (tipo.includes('RETAGUARDA') || periodo === 'RETAGUARDA') return 'retaguarda';
   if (tipo.includes('COORDENADOR') || tipo.includes('PROFESSOR')) return 'coordenacao';
   if (tipo.includes('24') || periodo === '24H') return 'vinteQuatroHoras';
