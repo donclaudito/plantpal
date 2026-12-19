@@ -1,16 +1,25 @@
 import { monthKeyFromDate } from '@/lib/dateKeys';
 import { procedimentoTotal } from '@/lib/procedimentoTotals';
 import { categoriaDoPlantao } from '@/lib/categoriaPlantao';
+import { horasDoRegisto, horasDoRotulo } from '@/lib/shiftHours';
+import { normalizarNome, normalizarHospital } from '@/lib/shiftFilters';
 
 const centavos = (valor) => Math.round((Number(valor) || 0) * 100) / 100;
 
-const vazio = () => ({ plantoes: 0, consultas: 0, ambulatorios: 0, cirurgias: 0, valorPlantoes: 0, valorCirurgias: 0 });
+const vazio = () => ({ plantoes: 0, consultas: 0, ambulatorios: 0, cirurgias: 0, horasConsultas: 0, valorPlantoes: 0, valorCirurgias: 0 });
+
+// Médico + hospital + dia identificam um atendimento de consultas, que pode
+// chegar como plantão, como procedimento ou como os dois.
+const chaveAtendimento = (medico, hospital, data) =>
+  [normalizarNome(medico), normalizarHospital(hospital), String(data || '').slice(0, 10)].join('|');
 
 /**
- * Soma plantões e cirurgias de cada mês, já com os filtros aplicados pela página.
+ * Soma plantões, consultas e cirurgias de cada mês, já com os filtros aplicados pela página.
  * Cada plantão entra na sua categoria (plantão, consulta ou ambulatório) pelo período e tipo.
+ * Nas consultas, o plantão e o procedimento do mesmo atendimento contam uma só vez, e as
+ * horas vêm da duração real de cada registo (6h, 12h ou a faixa do rótulo).
  */
-export const resumirPorMes = ({ shifts = [], procedimentos = [] } = {}) => {
+export const resumirPorMes = ({ shifts = [], procedimentos = [], consultas = [] } = {}) => {
   const mapa = new Map();
 
   const linha = (mes) => {
@@ -18,12 +27,43 @@ export const resumirPorMes = ({ shifts = [], procedimentos = [] } = {}) => {
     return mapa.get(mes);
   };
 
+  const gruposConsultas = new Map();
+  const grupo = (medico, hospital, data) => {
+    const chave = chaveAtendimento(medico, hospital, data);
+    if (!gruposConsultas.has(chave)) {
+      gruposConsultas.set(chave, { mes: monthKeyFromDate(data), plantoes: 0, procedimentos: 0, horas: 0, horasProcedimento: 0 });
+    }
+    return gruposConsultas.get(chave);
+  };
+
   shifts.forEach((shift) => {
     const mes = monthKeyFromDate(shift.date);
     if (!mes) return;
     const row = linha(mes);
-    row[categoriaDoPlantao(shift)] += 1;
     row.valorPlantoes += Number(shift.value) || 0;
+
+    if (categoriaDoPlantao(shift) === 'consultas') {
+      const atendimento = grupo(shift.doctor_name, shift.hospital, shift.date);
+      atendimento.plantoes += 1;
+      atendimento.horas += horasDoRegisto(shift);
+      return;
+    }
+    row[categoriaDoPlantao(shift)] += 1;
+  });
+
+  consultas.forEach((consulta) => {
+    if (!monthKeyFromDate(consulta.data)) return;
+    const atendimento = grupo(consulta.doctor_name, consulta.hospital_name, consulta.data);
+    atendimento.procedimentos += 1;
+    atendimento.horasProcedimento = Math.max(atendimento.horasProcedimento, horasDoRotulo(consulta.descricao) ?? 12);
+  });
+
+  gruposConsultas.forEach((atendimento) => {
+    if (!atendimento.mes) return;
+    const row = linha(atendimento.mes);
+    row.consultas += Math.max(atendimento.plantoes, atendimento.procedimentos);
+    row.horasConsultas += atendimento.horas
+      + Math.max(0, atendimento.procedimentos - atendimento.plantoes) * atendimento.horasProcedimento;
   });
 
   procedimentos.forEach((procedimento) => {
@@ -48,6 +88,7 @@ export const resumirPorMes = ({ shifts = [], procedimentos = [] } = {}) => {
       consultas: acc.consultas + row.consultas,
       ambulatorios: acc.ambulatorios + row.ambulatorios,
       cirurgias: acc.cirurgias + row.cirurgias,
+      horasConsultas: acc.horasConsultas + row.horasConsultas,
       valorPlantoes: centavos(acc.valorPlantoes + row.valorPlantoes),
       valorCirurgias: centavos(acc.valorCirurgias + row.valorCirurgias),
     }),
@@ -66,6 +107,7 @@ export const resumoDoMes = (resumo, mes) => {
         consultas: row.consultas,
         ambulatorios: row.ambulatorios,
         cirurgias: row.cirurgias,
+        horasConsultas: row.horasConsultas,
         valorPlantoes: row.valorPlantoes,
         valorCirurgias: row.valorCirurgias,
       }

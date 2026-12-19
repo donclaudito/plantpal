@@ -63,6 +63,21 @@ export default function Relatorios() {
     enabled: !!user,
   });
 
+  const { data: consultas = [], isPending: loadingConsultas } = useQuery({
+    queryKey: ['consultas', 'relatorios', user?.email],
+    queryFn: async () => {
+      const todas = [];
+      let cursor = null;
+      do {
+        const page = await base44.entities.Procedimento.filter({ tipo: 'Consulta' }, { sort: '-data', limit: 200, ...(cursor ? { cursor } : {}) });
+        todas.push(...page.items);
+        cursor = page.has_more ? page.next_cursor : null;
+      } while (cursor);
+      return todas;
+    },
+    enabled: !!user,
+  });
+
   const mesSelecionado = selectedMonth !== 'all';
 
   const { data: financialData, isPending: loadingFinance, error: financeError, refetch: reloadFinance } = useQuery({
@@ -90,9 +105,14 @@ export default function Relatorios() {
     [cirurgias, selectedDoctor, selectedHospital, selectedMonth]
   );
 
+  const consultasFiltradas = useMemo(
+    () => consultas.filter((p) => mesmoMedico(p.doctor_name) && mesmoHospital(p.hospital_name) && noMes(p.data)),
+    [consultas, selectedDoctor, selectedHospital, selectedMonth]
+  );
+
   const resumo = useMemo(
-    () => resumirPorMes({ shifts: plantoesFiltrados, procedimentos: cirurgiasFiltradas }),
-    [plantoesFiltrados, cirurgiasFiltradas]
+    () => resumirPorMes({ shifts: plantoesFiltrados, procedimentos: cirurgiasFiltradas, consultas: consultasFiltradas }),
+    [plantoesFiltrados, cirurgiasFiltradas, consultasFiltradas]
   );
 
   const totaisDoMes = resumoDoMes(resumo, selectedMonth);
@@ -101,10 +121,11 @@ export default function Relatorios() {
     const chaves = new Set([
       ...shifts.map((s) => monthKeyFromDate(s.date)),
       ...cirurgias.map((p) => monthKeyFromDate(p.data)),
+      ...consultas.map((p) => monthKeyFromDate(p.data)),
       ...(financialData?.availableMonths || []),
     ]);
     return Array.from(chaves).filter(Boolean).sort().reverse();
-  }, [shifts, cirurgias, financialData]);
+  }, [shifts, cirurgias, consultas, financialData]);
 
   const periodoLabel = selectedMonth === 'all' ? 'todos os meses' : formatMonthLabel(selectedMonth);
 
@@ -148,7 +169,7 @@ export default function Relatorios() {
     link.click();
   };
 
-  if (!user || loadingShifts || loadingCirurgias) {
+  if (!user || loadingShifts || loadingCirurgias || loadingConsultas) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center">
@@ -188,7 +209,7 @@ export default function Relatorios() {
 
       <RelatorioTotais
         plantoes={{ quantidade: totaisDoMes.plantoes, valor: totaisDoMes.valorPlantoes }}
-        consultas={{ quantidade: totaisDoMes.consultas }}
+        consultas={{ quantidade: totaisDoMes.consultas, horas: totaisDoMes.horasConsultas }}
         ambulatorios={{ quantidade: totaisDoMes.ambulatorios }}
         cirurgias={{ quantidade: totaisDoMes.cirurgias, valor: totaisDoMes.valorCirurgias }}
         total={totaisDoMes.valorPlantoes + totaisDoMes.valorCirurgias}

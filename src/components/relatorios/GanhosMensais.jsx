@@ -1,5 +1,9 @@
 import React from 'react';
 import { formatMonthLabel } from '@/lib/dateKeys';
+import { formatarHoras } from '@/lib/shiftHours';
+
+const comHoras = (quantidade, horas) =>
+  horas > 0 ? `${quantidade} · ${formatarHoras(horas)}h` : String(quantidade);
 
 const brl = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const centavos = (value) => Math.round((Number(value) || 0) * 100) / 100;
@@ -37,7 +41,7 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
                 <tr key={row.mes} className={row.mes === selectedMonth ? 'bg-blue-50' : 'hover:bg-slate-50'}>
                   <td className="px-6 py-4 text-sm font-bold text-slate-900">{formatMonthLabel(row.mes)}</td>
                   <td className="px-6 py-4 text-sm text-right text-slate-600">{row.plantoes}</td>
-                  <td className="px-6 py-4 text-sm text-right text-slate-600">{row.consultas}</td>
+                  <td className="px-6 py-4 text-sm text-right text-slate-600">{comHoras(row.consultas, row.horasConsultas)}</td>
                   <td className="px-6 py-4 text-sm text-right text-slate-600">{row.ambulatorios}</td>
                   <td className="px-6 py-4 text-sm text-right text-slate-700">{brl(row.valorPlantoes)}</td>
                   <td className="px-6 py-4 text-sm text-right text-slate-600">{row.cirurgias}</td>
@@ -52,7 +56,7 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
               <tr>
                 <td className="px-6 py-4 text-sm font-black text-slate-900 uppercase">Total</td>
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{totais.plantoes}</td>
-                <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{totais.consultas}</td>
+                <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{comHoras(totais.consultas, totais.horasConsultas)}</td>
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{totais.ambulatorios}</td>
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{brl(totais.valorPlantoes)}</td>
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{totais.cirurgias}</td>

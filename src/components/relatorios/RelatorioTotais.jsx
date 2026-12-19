@@ -1,8 +1,9 @@
 import React from 'react';
+import { formatarHoras } from '@/lib/shiftHours';
 
 const brl = (valor) => Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-const Card = ({ titulo, quantidade, valor, tom }) => (
+const Card = ({ titulo, quantidade, valor, horas, tom }) => (
   <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-md">
     <p className="text-xs font-black text-slate-600 uppercase mb-2">{titulo}</p>
     {valor === undefined ? (
@@ -12,6 +13,7 @@ const Card = ({ titulo, quantidade, valor, tom }) => (
     )}
     <p className="text-xs font-bold text-slate-500 mt-1">
       {quantidade} {quantidade === 1 ? 'registro' : 'registros'}
+      {horas > 0 ? ` · ${formatarHoras(horas)}h` : ''}
     </p>
   </div>
 );
@@ -22,7 +24,7 @@ export default function RelatorioTotais({ plantoes, consultas, ambulatorios, cir
       <p className="text-xs font-black text-slate-500 uppercase">Total em {periodo}</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <Card titulo="Plantões" quantidade={plantoes.quantidade} valor={plantoes.valor} tom="text-slate-900" />
-        <Card titulo="Consultas" quantidade={consultas.quantidade} tom="text-green-600" />
+        <Card titulo="Consultas" quantidade={consultas.quantidade} horas={consultas.horas} tom="text-green-600" />
         <Card titulo="Ambulatórios" quantidade={ambulatorios.quantidade} tom="text-purple-600" />
         <Card titulo="Cirurgias" quantidade={cirurgias.quantidade} valor={cirurgias.valor} tom="text-amber-600" />
         <Card

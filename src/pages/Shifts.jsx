@@ -19,6 +19,7 @@ import DeleteConfirmation from '@/components/common/DeleteConfirmation';
 import Toast from '@/components/common/Toast';
 import { normalizarHospital, normalizarNome } from '@/lib/shiftFilters';
 import { equivalenteDozeHoras, formatarHoras, detalharHoras } from '@/lib/shiftHours';
+import { categoriaDoPlantao } from '@/lib/categoriaPlantao';
 import { proximoPlantao, ordemDoTurno } from '@/lib/proximoPlantao';
 import { MEDICO_PADRAO, medicoDoUsuario } from '@/lib/defaultDoctor';
 import useCalendarSync from '@/lib/useCalendarSync';
@@ -356,8 +357,14 @@ export default function Shifts() {
   const resumoHoras = useMemo(() => equivalenteDozeHoras(filteredShifts), [filteredShifts]);
 
   const contaHoras = useMemo(() => detalharHoras(filteredShifts)
-    .map(item => `${item.quantidade}× ${item.period} = ${formatarHoras(item.quantidade * item.horasUnitarias)}h`)
+    .map(item => `${item.quantidade}× ${formatarHoras(item.horasUnitarias)}h = ${formatarHoras(item.quantidade * item.horasUnitarias)}h`)
     .join(' + '), [filteredShifts]);
+
+  const contagemDoMes = useMemo(() => filteredShifts.reduce((acc, shift) => {
+    if (categoriaDoPlantao(shift) === 'consultas') acc.consultas += 1;
+    else acc.plantoes += 1;
+    return acc;
+  }, { plantoes: 0, consultas: 0 }), [filteredShifts]);
 
   const calendarDays = useMemo(() => {
     const firstDay = new Date(currentYear, currentMonth, 1);
@@ -562,14 +569,15 @@ export default function Shifts() {
               {monthNames[currentMonth]} {currentYear}
             </h2>
             <span className="mt-1 px-3 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-xs font-black uppercase tracking-widest">
-              {formatarHoras(resumoHoras.equivalente)} plantões de 12h
+              {contagemDoMes.plantoes} {contagemDoMes.plantoes === 1 ? 'plantão' : 'plantões'}
+              {contagemDoMes.consultas > 0 ? ` · ${contagemDoMes.consultas} consultas` : ''}
               <span className="ml-1 font-bold normal-case tracking-normal text-blue-600/80 dark:text-blue-300/80">
                 ({formatarHoras(resumoHoras.horas)}h)
               </span>
             </span>
             {contaHoras && (
               <span className="mt-1 text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                {contaHoras} → {formatarHoras(resumoHoras.horas)}h ÷ 12
+                {contaHoras}
               </span>
             )}
           </div>
