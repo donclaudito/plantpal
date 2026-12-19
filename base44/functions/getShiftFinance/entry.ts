@@ -94,12 +94,11 @@ export default async function(req) {
     // Procedimentos faturados + plantões de consultas ainda sem procedimento,
     // para que nenhum período desapareça do relatório.
     const { pares, plantoesSemProcedimento, procedimentosSemPlantao } = casarConsultas(plantoesConsulta, consultas);
-    // Ambulatório SUS: cada dia de atendimento vale as consultas realizadas nesse
-    // dia vezes o valor por consulta. Quando o dia não traz o valor, aplica-se o
-    // valor por consulta configurado para a unidade, para o dia não ficar a zeros.
+    // Ambulatórios (SUS e Convênio): cada dia de atendimento vale as consultas
+    // realizadas nesse dia vezes o valor por consulta configurado para a unidade.
     const valorPadraoDaConsulta = (doctorName, hospitalName, shiftType = '') => {
       const categoria = shiftCategory({ shift_type: shiftType, hospital: hospitalName }, 'consultas');
-      if (categoria !== 'AMBULATORIO SUS') return 0;
+      if (!categoria.startsWith('AMBULATORIO')) return 0;
       const parties = resolveParties(context, { doctor_name: doctorName, hospital: hospitalName });
       const score = c => (c.doctor_id ? 2 : 0) + hospitalMatch(c, parties.hospitalId, parties.hospitalName, context) * 4;
       const rate = context.rates
@@ -107,7 +106,7 @@ export default async function(req) {
         .sort((a, b) => score(b) - score(a) || String(b.updated_date).localeCompare(String(a.updated_date)))[0];
       return consultationFallbackValue(rate);
     };
-    // Ambulatório SUS: o dia vale as consultas atendidas vezes o valor unitário
+    // Ambulatórios: o dia vale as consultas atendidas vezes o valor unitário
     // configurado para a unidade, substituindo o valor que venha no registo.
     const comValorConfigurado = (linha) => {
       const padrao = valorPadraoDaConsulta(linha.doctor_name, linha.hospital, linha.shift_type);

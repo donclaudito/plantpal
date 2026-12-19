@@ -30,6 +30,9 @@ export const emptyFinancialTotals = () => ({
   valorBrutoAmbulatoriosSus: 0,
   valorDescontosAmbulatoriosSus: 0,
   ambulatoriosConvenio: 0,
+  consultasAtendidasConvenio: 0,
+  valorBrutoAmbulatoriosConvenio: 0,
+  valorDescontosAmbulatoriosConvenio: 0,
   cirurgias: 0,
   valorPlantoes: 0,
   valorConsultas: 0,
@@ -60,10 +63,11 @@ export const addFinancialItem = (totals, item) => {
       totals.valorAmbulatorios += net;
     }
   }
-  if (category === 'ambulatoriosSus') {
-    totals.consultasAtendidasSus += Number(item.consultationsQuantity) || 0;
-    totals.valorBrutoAmbulatoriosSus += Number(item.grossValue) || 0;
-    totals.valorDescontosAmbulatoriosSus += Number(item.discountValue) || 0;
+  if (AMBULATORIOS.includes(category)) {
+    const sufixo = category === 'ambulatoriosSus' ? 'Sus' : 'Convenio';
+    totals[`consultasAtendidas${sufixo}`] += Number(item.consultationsQuantity) || 0;
+    totals[`valorBrutoAmbulatorios${sufixo}`] += Number(item.grossValue) || 0;
+    totals[`valorDescontosAmbulatorios${sufixo}`] += Number(item.discountValue) || 0;
   }
   totals.grossValue += Number(item.grossValue) || 0;
   totals.discountValue += Number(item.discountValue) || 0;

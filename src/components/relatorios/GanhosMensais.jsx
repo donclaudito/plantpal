@@ -2,7 +2,7 @@ import React from 'react';
 import { formatMonthLabel } from '@/lib/dateKeys';
 import { formatarHoras } from '@/lib/shiftHours';
 import QuantidadePlantoes from '@/components/relatorios/QuantidadePlantoes';
-import CelulasAmbulatorioSus from '@/components/relatorios/CelulasAmbulatorioSus';
+import CelulasAmbulatorio from '@/components/relatorios/CelulasAmbulatorio';
 
 const comHoras = (quantidade, horas) =>
   horas > 0 ? `${quantidade} · ${formatarHoras(horas)}h` : String(quantidade);
@@ -48,7 +48,7 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
               <tr>
                 {Array.from({ length: 10 }, (_, indice) => (
                   <th key={indice} className="px-4 pb-3 pt-1 text-right text-[10px] font-black text-slate-500 uppercase">
-                    {indice === 4 ? 'Consultas atendidas' : indice === 5 ? 'Bruto / Líquido' : indice % 2 === 0 ? 'Quantidade' : 'Líquido'}
+                    {indice % 2 === 0 ? (indice === 4 || indice === 6 ? 'Consultas atendidas' : 'Quantidade') : indice === 5 || indice === 7 ? 'Bruto / Líquido' : 'Líquido'}
                   </th>
                 ))}
               </tr>
@@ -61,9 +61,8 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
                   <CelulaValor valor={row.valorPlantoes} />
                   <td className="px-6 py-4 text-sm text-right text-slate-600">{comHoras(row.consultas, row.horasConsultas)}</td>
                   <CelulaValor valor={row.valorConsultas} />
-                  <CelulasAmbulatorioSus row={row} />
-                  <CelulaQuantidade valor={row.ambulatoriosConvenio || 0} />
-                  <CelulaValor valor={row.valorAmbulatoriosConvenio} />
+                  <CelulasAmbulatorio row={row} tipo="Sus" />
+                  <CelulasAmbulatorio row={row} tipo="Convenio" />
                   <CelulaQuantidade valor={row.cirurgias} />
                   <CelulaValor valor={row.valorCirurgias} />
                   <td className="px-4 py-4 text-sm text-right text-foreground">{brl(row.valorBruto)}</td>
@@ -79,9 +78,8 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
                 <CelulaValor valor={totais.valorPlantoes} negrito />
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{comHoras(totais.consultas, totais.horasConsultas)}</td>
                 <CelulaValor valor={totais.valorConsultas} negrito />
-                <CelulasAmbulatorioSus row={totais} />
-                <td className="px-4 py-4 text-sm text-right font-black text-slate-900">{totais.ambulatoriosConvenio || 0}</td>
-                <CelulaValor valor={totais.valorAmbulatoriosConvenio} negrito />
+                <CelulasAmbulatorio row={totais} tipo="Sus" />
+                <CelulasAmbulatorio row={totais} tipo="Convenio" />
                 <td className="px-4 py-4 text-sm text-right font-black text-slate-900">{totais.cirurgias}</td>
                 <CelulaValor valor={totais.valorCirurgias} negrito />
                 <td className="px-4 py-4 text-sm text-right font-black text-foreground">{brl(totais.valorBruto)}</td>

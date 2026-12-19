@@ -1,10 +1,10 @@
-import { money } from './shiftPricing.ts';
 import { addFinancialItem, emptyFinancialTotals, financialCategory, financialTotals, roundFinancialTotals } from './financialTotals.ts';
 
 // Mesmo cálculo de Finanças: cada mês usa a função única e só muda a
 // apresentação (plantões em equivalentes de 12h, 6h = 0,5).
-const rowFromTotals = (mes, totals, unitValues = []) => {
+const rowFromTotals = (mes, totals, unitValues = {}) => {
   const values = roundFinancialTotals(totals);
+  const ordenar = (rates) => [...(rates || [])].sort((a, b) => a - b);
   return {
     mes,
     plantoes: values.plantoesEquivalentes12h,
@@ -17,8 +17,12 @@ const rowFromTotals = (mes, totals, unitValues = []) => {
     consultasAtendidasSus: values.consultasAtendidasSus,
     valorBrutoAmbulatoriosSus: values.valorBrutoAmbulatoriosSus,
     valorDescontosAmbulatoriosSus: values.valorDescontosAmbulatoriosSus,
-    valoresConsultaAmbulatorioSus: [...unitValues].sort((a, b) => a - b),
+    valoresConsultaAmbulatorioSus: ordenar(unitValues.sus),
     ambulatoriosConvenio: values.ambulatoriosConvenio,
+    consultasAtendidasConvenio: values.consultasAtendidasConvenio,
+    valorBrutoAmbulatoriosConvenio: values.valorBrutoAmbulatoriosConvenio,
+    valorDescontosAmbulatoriosConvenio: values.valorDescontosAmbulatoriosConvenio,
+    valoresConsultaAmbulatorioConvenio: ordenar(unitValues.convenio),
     cirurgias: values.cirurgias,
     horasConsultas: 0,
     valorPlantoes: values.valorPlantoes,
@@ -34,17 +38,24 @@ const rowFromTotals = (mes, totals, unitValues = []) => {
 };
 
 export function monthlyFinancialReport(summary = [], selectedMonth = '') {
-  const months = new Map(), ratesByMonth = new Map(), allRates = new Set();
+  const months = new Map(), ratesByMonth = new Map();
+  const allRates = { sus: new Set(), convenio: new Set() };
+  const ratesOf = (monthKey) => {
+    if (!ratesByMonth.has(monthKey)) ratesByMonth.set(monthKey, { sus: new Set(), convenio: new Set() });
+    return ratesByMonth.get(monthKey);
+  };
   for (const item of summary) {
     const monthKey = item.monthKey || selectedMonth;
     if (!monthKey) continue;
     if (!months.has(monthKey)) months.set(monthKey, emptyFinancialTotals());
     addFinancialItem(months.get(monthKey), item);
-    if (financialCategory(item) === 'ambulatoriosSus') {
-      if (!ratesByMonth.has(monthKey)) ratesByMonth.set(monthKey, new Set());
+    const category = financialCategory(item);
+    if (category === 'ambulatoriosSus' || category === 'ambulatoriosConvenio') {
+      const tipo = category === 'ambulatoriosSus' ? 'sus' : 'convenio';
+      const target = ratesOf(monthKey)[tipo];
       for (const rate of item.consultationUnitValues || []) {
-        ratesByMonth.get(monthKey).add(rate);
-        allRates.add(rate);
+        target.add(rate);
+        allRates[tipo].add(rate);
       }
     }
   }
@@ -54,6 +65,6 @@ export function monthlyFinancialReport(summary = [], selectedMonth = '') {
   return {
     rows,
     totais,
-    totalGeral: money(totais.valorLiquido),
+    totalGeral: Math.round((Number(totais.valorLiquido) || 0) * 100) / 100,
   };
 }
