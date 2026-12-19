@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Download } from 'lucide-react';
 import { formatMonthLabel, monthKeyFromDate } from '@/lib/dateKeys';
-import { normalizarNome, normalizarHospital } from '@/lib/shiftFilters';
+import { normalizarNome, normalizarHospital, opcoesMedicos, opcoesHospitais } from '@/lib/shiftFilters';
 import { resumirPorMes, resumoDoMes } from '@/lib/relatorioMensal';
 import RelatorioFiltros from '@/components/relatorios/RelatorioFiltros';
 import RelatorioTotais from '@/components/relatorios/RelatorioTotais';
@@ -110,6 +110,17 @@ export default function Relatorios() {
     [consultas, selectedDoctor, selectedHospital, selectedMonth]
   );
 
+  // As opções dos filtros saem dos nomes que existem nos registos, para que
+  // escolher um médico ou hospital realmente encontre os plantões.
+  const opcoesMedico = useMemo(
+    () => opcoesMedicos(doctors, shifts).map((o) => ({ id: o.value, full_name: o.label })),
+    [doctors, shifts]
+  );
+  const opcoesHospital = useMemo(
+    () => opcoesHospitais(hospitals, shifts).map((o) => ({ id: o.value, name: o.label })),
+    [hospitals, shifts]
+  );
+
   const resumo = useMemo(
     () => resumirPorMes({ shifts: plantoesFiltrados, procedimentos: cirurgiasFiltradas, consultas: consultasFiltradas }),
     [plantoesFiltrados, cirurgiasFiltradas, consultasFiltradas]
@@ -199,10 +210,10 @@ export default function Relatorios() {
         months={meses}
         month={selectedMonth}
         onMonthChange={setSelectedMonth}
-        doctors={doctors}
+        doctors={opcoesMedico}
         doctor={selectedDoctor}
         onDoctorChange={setSelectedDoctor}
-        hospitals={hospitals}
+        hospitals={opcoesHospital}
         hospital={selectedHospital}
         onHospitalChange={setSelectedHospital}
       />
