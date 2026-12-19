@@ -152,11 +152,12 @@ export default async function(req) {
     ].filter(Boolean))).sort().reverse();
     const nomesMedico = precisaNomes ? doctorNames.items : [...plantoesCompletos, ...plantoesConsulta].map(shift => shift.doctor_name);
     const nomesHospital = precisaNomes ? hospitalNames.items : [...plantoesCompletos, ...plantoesConsulta].map(shift => shift.hospital);
-    // O detalhe do mês selecionado sai do mesmo cálculo de todos os meses: assim
-    // o relatório não tem de pedir os dados todos outra vez.
+    // Cartões, tabela, total e CSV usam o mesmo mês. As opções continuam com
+    // todos os meses disponíveis para permitir trocar o filtro.
     const mesDetalhe = allMonths && /^[0-9]{4}-[0-9]{2}$/.test(detailMonth) ? detailMonth : '';
-    const reportsDoMes = mesDetalhe ? financialViews(summary.filter(item => item.monthKey === mesDetalhe)).reports : null;
-    return Response.json({ summary: summaryDetalhado, ...views, reports: reportsDoMes || views.reports, monthlyReport: monthlyFinancialReport(summary, allMonths ? '' : `${year}-${String(month).padStart(2, '0')}`), availableMonths, doctorOptions: options(context.doctors, nomesMedico, 'full_name', normalizeName), hospitalOptions: options(context.hospitals, nomesHospital, 'name', hospitalKey) });
+    const resumoDoPeriodo = mesDetalhe ? summary.filter(item => item.monthKey === mesDetalhe) : summary;
+    const reportsDoMes = mesDetalhe ? financialViews(resumoDoPeriodo).reports : null;
+    return Response.json({ summary: summaryDetalhado, ...views, reports: reportsDoMes || views.reports, monthlyReport: monthlyFinancialReport(resumoDoPeriodo, allMonths ? '' : `${year}-${String(month).padStart(2, '0')}`), availableMonths, doctorOptions: options(context.doctors, nomesMedico, 'full_name', normalizeName), hospitalOptions: options(context.hospitals, nomesHospital, 'name', hospitalKey) });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
   }

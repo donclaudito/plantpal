@@ -65,11 +65,10 @@ export default function Relatorios() {
     }
   };
 
-  // Mesmo cálculo da página Finanças, agora para todos os meses de uma vez e já
-  // com o detalhe do mês escolhido: uma só leitura serve a página toda, o que
-  // evita estourar o limite de leituras do servidor.
+  // A resposta aplica o mês à tabela e aos totais, mantendo as opções dos
+  // filtros completas. A mesma resposta alimenta os cartões e o CSV.
   const { data: financeiroMensal, isPending: loadingFinanceiroMensal, error: erroFinanceiroMensal, refetch: recarregarFinanceiroMensal } = useQuery({
-    queryKey: ['finance', 'mensal', 'conferencia', 'ambulatorios-bruto-consultas', user?.email, selectedDoctor, selectedHospital, selectedPeriod, selectedMonth],
+    queryKey: ['finance', 'mensal', 'conferencia', 'periodo-aplicado-v2', user?.email, selectedDoctor, selectedHospital, selectedPeriod, selectedMonth],
     queryFn: () => pedirFinanceiro({
       allMonths: true,
       detailMonth: mesSelecionado ? selectedMonth : '',
