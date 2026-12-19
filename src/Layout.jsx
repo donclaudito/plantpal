@@ -4,6 +4,7 @@ import { createPageUrl } from './utils';
 import { Home, LogOut } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
+import ThemeToggle from '@/components/common/ThemeToggle';
 
 export default function Layout({ children, currentPageName }) {
   const location = useLocation();
@@ -79,8 +80,8 @@ export default function Layout({ children, currentPageName }) {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
+    <div className="min-h-screen bg-gray-50 dark:bg-slate-900">
+      <header className="bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700 sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
             <div className="flex items-center gap-6">
@@ -98,7 +99,8 @@ export default function Layout({ children, currentPageName }) {
 
             </div>
             <div className="flex items-center gap-4">
-              {user && <span className="text-sm text-gray-600">{user.email}</span>}
+              {user && <span className="text-sm text-gray-600 dark:text-slate-300">{user.email}</span>}
+              <ThemeToggle />
               <Button variant="ghost" size="sm" onClick={handleLogout} className="gap-2">
                 <LogOut className="w-4 h-4" />
                 Sair
