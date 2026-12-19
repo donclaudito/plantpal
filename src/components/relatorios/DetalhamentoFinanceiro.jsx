@@ -98,15 +98,6 @@ export default function DetalhamentoFinanceiro({ reports, loading, error, onRetr
         linhas={reports.byDoctor.map((linha) => ({ ...linha, chave: linha.name }))}
       />
 
-      <Tabela
-        titulo="Por Médico e Hospital"
-        colunas={[
-          { label: 'Médico', classe: 'font-bold text-slate-900', valor: (linha) => linha.doctor },
-          { label: 'Hospital', valor: (linha) => linha.hospital },
-          ...colunasComuns,
-        ]}
-        linhas={reports.byDoctorHospital.map((linha) => ({ ...linha, chave: `${linha.doctor}-${linha.hospital}` }))}
-      />
     </div>
   );
 }
