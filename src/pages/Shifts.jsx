@@ -356,19 +356,15 @@ export default function Shifts() {
 
   const resumoHoras = useMemo(() => equivalenteDozeHoras(filteredShifts), [filteredShifts]);
 
-  // O cálculo separa plantões e consultas, para que os números batam com o
-  // resumo acima (as consultas também têm 6h ou 12h e antes se misturavam).
+  // Só plantões (sem consultas), separados por duração: quantos de 6h e de 12h.
   const contaHoras = useMemo(() => {
-    const detalhe = (lista) => detalharHoras(lista)
-      .map(item => `${item.quantidade}× ${formatarHoras(item.horasUnitarias)}h`)
-      .join(' + ');
     const plantoes = filteredShifts.filter(s => categoriaDoPlantao(s) !== 'consultas');
-    const consultas = filteredShifts.filter(s => categoriaDoPlantao(s) === 'consultas');
+    const porDuracao = detalharHoras(plantoes);
+    const contar = (horas) => porDuracao.find(item => item.horasUnitarias === horas)?.quantidade || 0;
+    const rotulo = (quantidade, horas) =>
+      `${quantidade} ${quantidade === 1 ? 'plantão' : 'plantões'} de ${horas}h`;
 
-    return [
-      plantoes.length > 0 ? `Plantões: ${detalhe(plantoes)} = ${formatarHoras(equivalenteDozeHoras(plantoes).horas)}h` : '',
-      consultas.length > 0 ? `Consultas: ${detalhe(consultas)} = ${formatarHoras(equivalenteDozeHoras(consultas).horas)}h` : '',
-    ].filter(Boolean).join(' · ');
+    return `${rotulo(contar(6), 6)} · ${rotulo(contar(12), 12)}`;
   }, [filteredShifts]);
 
   const contagemDoMes = useMemo(() => filteredShifts.reduce((acc, shift) => {
@@ -587,7 +583,7 @@ export default function Shifts() {
               </span>
             </span>
             {contaHoras && (
-              <span className="mt-1 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+              <span className="mt-1 self-start text-left text-[10px] font-bold text-slate-500 dark:text-slate-400">
                 {contaHoras}
               </span>
             )}
