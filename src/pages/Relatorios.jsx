@@ -8,7 +8,6 @@ import { normalizarNome, normalizarHospital } from '@/lib/shiftFilters';
 import { resumirPorMes, resumoDoMes } from '@/lib/relatorioMensal';
 import RelatorioFiltros from '@/components/relatorios/RelatorioFiltros';
 import RelatorioTotais from '@/components/relatorios/RelatorioTotais';
-import GanhosMensais from '@/components/relatorios/GanhosMensais';
 import DetalhamentoFinanceiro from '@/components/relatorios/DetalhamentoFinanceiro';
 import ConferenciaFinanceira from '@/components/relatorios/ConferenciaFinanceira';
 import useFinancialFilters from '@/components/finance/useFinancialFilters';
@@ -247,8 +246,6 @@ export default function Relatorios() {
         total={totaisDoMes.valorLiquido || 0}
         periodo={periodoLabel}
       />
-
-      <GanhosMensais resumo={resumo} selectedMonth={selectedMonth} />
 
       {mesSelecionado ? (
         <DetalhamentoFinanceiro
