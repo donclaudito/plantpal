@@ -9,7 +9,6 @@ export function monthKeyOfDate(date) {
 
 export function summarizeShifts(context, rows, allMonths, surgeryRows = []) {
   const grouped = new Map();
-  const fixedApplied = new Set();
   for (const row of surgeryRows) {
     const quote = quoteSurgeries(context, { doctor_name: row.doctor_name, hospital: row.hospital_name });
     if (!quote) continue;
@@ -45,15 +44,24 @@ export function summarizeShifts(context, rows, allMonths, surgeryRows = []) {
     }
   }
   const summary = Array.from(grouped.values());
+  // Descontos fixos valem uma vez por médico/hospital/mês e só quando há valor a
+  // receber. Sem essa condição, médicos sem tabela de valores ficavam com
+  // líquido negativo (desconto fixo aplicado sobre um bruto de zero).
+  const groupsByKey = new Map();
   for (const item of summary) {
     const key = JSON.stringify([item.doctorId || normalizeName(item.doctorName), item.hospitalId || hospitalKey(item.hospitalName), item.monthKey]);
-    if (!fixedApplied.has(key)) {
-      fixedApplied.add(key);
-      for (const d of context.discounts.filter(d => d.tipo_desconto === 'valor_fixo' && appliesTo(d, item.doctorId, item.hospitalId, item.hospitalName, context))) {
-        item.discountValue += Number(d.valor_desconto) || 0;
-        item.discountDetails.push({ descricao: d.descricao, tipo: d.tipo_desconto, valor_config: d.valor_desconto, valor_calculado: d.valor_desconto });
-      }
+    if (!groupsByKey.has(key)) groupsByKey.set(key, []);
+    groupsByKey.get(key).push(item);
+  }
+  for (const items of groupsByKey.values()) {
+    const target = items.reduce((best, item) => (item.grossValue > (best ? best.grossValue : 0) ? item : best), null);
+    if (!target) continue;
+    for (const d of context.discounts.filter(d => d.tipo_desconto === 'valor_fixo' && appliesTo(d, target.doctorId, target.hospitalId, target.hospitalName, context))) {
+      target.discountValue += Number(d.valor_desconto) || 0;
+      target.discountDetails.push({ descricao: d.descricao, tipo: d.tipo_desconto, valor_config: d.valor_desconto, valor_calculado: d.valor_desconto });
     }
+  }
+  for (const item of summary) {
     item.quantity = money(item.quantity);
     item.grossValue = money(item.grossValue);
     item.discountValue = money(item.discountValue);
