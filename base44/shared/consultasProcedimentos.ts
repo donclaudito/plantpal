@@ -109,10 +109,11 @@ export function casarConsultas(shifts = [], procedimentos = []) {
   };
 }
 
-// O procedimento manda nos valores; se estiver a zeros, aproveita o que o plantão tem.
-export const linhaDoProcedimento = (procedimento, shift = null) => {
+// O procedimento manda nos valores; se estiver a zeros, aproveita o que o plantão
+// tem e, por fim, o valor por consulta configurado para a unidade (ambulatório).
+export const linhaDoProcedimento = (procedimento, shift = null, valorPadrao = 0) => {
   const quantidade = Number(procedimento.quantidade) || Number(shift?.quantidade_consultas) || 0;
-  const valor = Number(procedimento.valor) || Number(shift?.valor_consulta) || 0;
+  const valor = Number(procedimento.valor) || Number(shift?.valor_consulta) || Number(valorPadrao) || 0;
   return {
     doctor_name: procedimento.doctor_name || shift?.doctor_name,
     hospital: procedimento.hospital_name || shift?.hospital,
@@ -126,9 +127,9 @@ export const linhaDoProcedimento = (procedimento, shift = null) => {
   };
 };
 
-export const linhaDoPlantao = (shift) => {
+export const linhaDoPlantao = (shift, valorPadrao = 0) => {
   const quantidade = Number(shift.quantidade_consultas) || 0;
-  const valor = Number(shift.valor_consulta) || 0;
+  const valor = Number(shift.valor_consulta) || Number(valorPadrao) || 0;
   return {
     doctor_name: shift.doctor_name,
     hospital: shift.hospital,

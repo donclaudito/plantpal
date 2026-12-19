@@ -130,6 +130,13 @@ export function consultationUnitValue(config, shift) {
   const field = { manha: 'valor_consulta_manha', tarde: 'valor_consulta_tarde' }[consultationPeriod(shift)];
   return field ? money(config[field]) : 0;
 }
+// Valor por consulta configurado para a unidade, mesmo quando o tipo do plantão
+// não diz manhã nem tarde — é o caso do Ambulatório SUS, cujo dia é pago pelas
+// consultas realizadas vezes este valor.
+export function consultationFallbackValue(config) {
+  if (!config) return 0;
+  return money(config.valor_consulta_manha) || money(config.valor_consulta_tarde);
+}
 export function quoteSurgeries(context, row) {
   const parties = resolveParties(context, row);
   const rank = c => (c.doctor_id ? 2 : 0) + hospitalMatch(c, parties.hospitalId, parties.hospitalName, context);

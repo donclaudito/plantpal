@@ -1,5 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
-import { loadPricing, readDistinct, readPages, hospitalKey, normalizeName } from '../../shared/shiftPricing.ts';
+import { loadPricing, readDistinct, readPages, hospitalKey, normalizeName, appliesTo, hospitalMatch, resolveParties, shiftCategory, consultationFallbackValue } from '../../shared/shiftPricing.ts';
 import { casarConsultas, linhaDoProcedimento, linhaDoPlantao, isoDate } from '../../shared/consultasProcedimentos.ts';
 import { summarizeShifts, financialViews, monthKeyOfDate } from '../../shared/shiftSummaries.ts';
 import { monthlyFinancialReport } from '../../shared/monthlyFinancialReport.ts';
@@ -89,10 +89,23 @@ export default async function(req) {
     // Procedimentos faturados + plantões de consultas ainda sem procedimento,
     // para que nenhum período desapareça do relatório.
     const { pares, plantoesSemProcedimento, procedimentosSemPlantao } = casarConsultas(plantoesConsulta, consultas);
+    // Ambulatório SUS: cada dia de atendimento vale as consultas realizadas nesse
+    // dia vezes o valor por consulta. Quando o dia não traz o valor, aplica-se o
+    // valor por consulta configurado para a unidade, para o dia não ficar a zeros.
+    const valorPadraoDaConsulta = (doctorName, hospitalName, shiftType = '') => {
+      const categoria = shiftCategory({ shift_type: shiftType, hospital: hospitalName }, 'consultas');
+      if (categoria !== 'AMBULATORIO SUS') return 0;
+      const parties = resolveParties(context, { doctor_name: doctorName, hospital: hospitalName });
+      const score = c => (c.doctor_id ? 2 : 0) + hospitalMatch(c, parties.hospitalId, parties.hospitalName, context) * 4;
+      const rate = context.rates
+        .filter(c => c.tipo_calculo === 'por_periodo' && appliesTo(c, parties.doctorId, parties.hospitalId, parties.hospitalName, context))
+        .sort((a, b) => score(b) - score(a) || String(b.updated_date).localeCompare(String(a.updated_date)))[0];
+      return consultationFallbackValue(rate);
+    };
     const consultaRows = [
-      ...pares.map(({ shift, procedimento }) => linhaDoProcedimento(procedimento, shift)),
-      ...procedimentosSemPlantao.map(procedimento => linhaDoProcedimento(procedimento)),
-      ...plantoesSemProcedimento.map(linhaDoPlantao),
+      ...pares.map(({ shift, procedimento }) => linhaDoProcedimento(procedimento, shift, valorPadraoDaConsulta(shift.doctor_name, shift.hospital, shift.shift_type))),
+      ...procedimentosSemPlantao.map(procedimento => linhaDoProcedimento(procedimento, null, valorPadraoDaConsulta(procedimento.doctor_name, procedimento.hospital_name))),
+      ...plantoesSemProcedimento.map(shift => linhaDoPlantao(shift, valorPadraoDaConsulta(shift.doctor_name, shift.hospital, shift.shift_type))),
     ];
     const linhasPlantoes = allMonths
       ? plantoesCompletos.map(shift => ({ ...shift, count: 1, sum_value: Number(shift.value) || 0 }))
