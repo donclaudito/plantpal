@@ -6,12 +6,12 @@ import AmbulatorioCard from '@/components/relatorios/AmbulatorioCard';
 const brl = (valor) => Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const Card = ({ titulo, quantidade, valor, horas, tom, detalhePlantoes }) => (
-  <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-md">
-    <p className="text-xs font-black text-slate-600 uppercase mb-2">{titulo}</p>
+  <div className="min-w-0 bg-white p-4 rounded-2xl border border-slate-200 shadow-md">
+    <p className="text-[10px] font-black text-slate-600 uppercase leading-tight break-words">{titulo}</p>
     {valor === undefined ? (
-      <p className={`text-3xl font-black ${tom}`}>{quantidade}</p>
+      <p className={`mt-1 break-words text-xl font-black tabular-nums sm:text-2xl ${tom}`}>{quantidade}</p>
     ) : (
-      <p className={`text-3xl font-black ${tom}`}>{brl(valor)}</p>
+      <p className={`mt-1 break-words text-xl font-black tabular-nums sm:text-2xl ${tom}`}>{brl(valor)}</p>
     )}
     {detalhePlantoes ? (
       <div className="mt-1"><QuantidadePlantoes quantidade={quantidade} seis={detalhePlantoes.seis} doze={detalhePlantoes.doze} /></div>
