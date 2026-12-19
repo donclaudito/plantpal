@@ -357,14 +357,12 @@ export default function Shifts() {
   const resumoHoras = useMemo(() => equivalenteDozeHoras(filteredShifts), [filteredShifts]);
 
   // Só plantões (sem consultas), separados por duração: quantos de 6h e de 12h.
-  const contaHoras = useMemo(() => {
+  const contaPlantoes = useMemo(() => {
     const plantoes = filteredShifts.filter(s => categoriaDoPlantao(s) !== 'consultas');
     const porDuracao = detalharHoras(plantoes);
     const contar = (horas) => porDuracao.find(item => item.horasUnitarias === horas)?.quantidade || 0;
-    const rotulo = (quantidade, horas) =>
-      `${quantidade} ${quantidade === 1 ? 'plantão' : 'plantões'} de ${horas}h`;
 
-    return `${rotulo(contar(6), 6)} · ${rotulo(contar(12), 12)}`;
+    return { seis: contar(6), doze: contar(12) };
   }, [filteredShifts]);
 
   const contagemDoMes = useMemo(() => filteredShifts.reduce((acc, shift) => {
@@ -582,10 +580,15 @@ export default function Shifts() {
                 ({formatarHoras(resumoHoras.horas)}h)
               </span>
             </span>
-            {contaHoras && (
-              <span className="mt-1 self-start text-left text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                {contaHoras}
-              </span>
+            {(contaPlantoes.seis > 0 || contaPlantoes.doze > 0) && (
+              <div className="mt-1.5 flex items-center gap-1.5 self-start">
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 text-[10px] font-black uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                  {contaPlantoes.seis} {contaPlantoes.seis === 1 ? 'plantão' : 'plantões'} de 6h
+                </span>
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 text-[10px] font-black uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                  {contaPlantoes.doze} {contaPlantoes.doze === 1 ? 'plantão' : 'plantões'} de 12h
+                </span>
+              </div>
             )}
           </div>
           
