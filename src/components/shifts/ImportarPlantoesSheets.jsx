@@ -12,12 +12,14 @@ export default function ImportarPlantoesSheets({ isOpen, onClose, hospitals = []
 
   if (!isOpen) return null;
 
-  const handleImportar = async () => {
+  const handleImportar = async (todosOsMeses = false) => {
     setLoading(true);
     setErro(null);
     setResultado(null);
     try {
-      const resposta = await base44.functions.invoke('importarPlantoesSheets', { hospital, mes });
+      const resposta = await base44.functions.invoke('importarPlantoesSheets', todosOsMeses
+        ? { hospital, ano: Number(String(mes).slice(0, 4)), todosOsMeses: true }
+        : { hospital, mes });
       if (resposta.data?.error) {
         setErro(resposta.data.error);
         return;
@@ -116,11 +118,19 @@ export default function ImportarPlantoesSheets({ isOpen, onClose, hospitals = []
           )}
 
           <button
-            onClick={handleImportar}
+            onClick={() => handleImportar(false)}
             disabled={loading || !hospitals.length}
             className="w-full py-3 bg-green-600 text-white rounded-xl font-black text-xs uppercase tracking-widest hover:bg-green-700 transition-colors disabled:opacity-50"
           >
             {loading ? 'A importar…' : 'Importar agora'}
+          </button>
+
+          <button
+            onClick={() => handleImportar(true)}
+            disabled={loading || !hospitals.length}
+            className="w-full py-3 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl font-black text-xs uppercase tracking-widest hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors disabled:opacity-50"
+          >
+            {loading ? 'A corrigir…' : `Corrigir todos os meses de ${String(mes).slice(0, 4)}`}
           </button>
         </div>
       </div>

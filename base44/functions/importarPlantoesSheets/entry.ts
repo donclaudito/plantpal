@@ -250,6 +250,157 @@ const baseDoRegisto = (registro) => {
   return 'DIURNO';
 };
 
+const chaveDoRegisto = (registro) => `${dataIso(registro.date)}|${normalizeName(registro.doctor_name)}|${baseDoRegisto(registro)}`;
+const daPlanilha = (registro) => String(registro.notes || '').startsWith('Escala Google');
+
+const acharMedicoEm = (contexto, nome) => {
+  const alvo = normalizeName(nome);
+  if (!alvo) return null;
+  const exato = contexto.doctors.find((d) => normalizeName(d.full_name) === alvo);
+  if (exato) return exato;
+  const parciais = contexto.doctors.filter((d) => {
+    const nomeMedico = normalizeName(d.full_name);
+    return nomeMedico.includes(alvo) || alvo.includes(nomeMedico);
+  });
+  return parciais.length === 1 ? parciais[0] : null;
+};
+
+// Importa (ou apenas simula) um mês. Devolve sempre um objeto serializável;
+// `erro` indica que aquele mês não pode ser alterado.
+const importarMes = async ({ base44, contexto, hospital, mesSolicitado, dryRun }) => {
+  const numeroMes = Number(mesSolicitado.slice(5));
+  const origem = mesSolicitado.startsWith('2026-') ? SHEET_2026 : SHEET_URL;
+  const url = `${origem}&gid=${ABAS_POR_MES[numeroMes]}`;
+  const resposta = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+  if (!resposta.ok) return { mes: mesSolicitado, erro: `Não foi possível ler a planilha (${resposta.status}).` };
+
+  const { plantoes, naoReconhecidos } = extrairPlantoes(lerCsv(await resposta.text()));
+  if (!plantoes.length) return { mes: mesSolicitado, vazio: true };
+
+  // O ano vem do rótulo da própria aba (ex.: "DEZEMBRO / 2027"). Plantões nunca mudam
+  // de ano: se a aba não for do mês e ano escolhidos na agenda, nada é alterado.
+  const meses = [...new Set(plantoes.map((p) => p.date.slice(0, 7)))].sort().reverse();
+  if (meses.some((mesPlanilha) => mesPlanilha !== mesSolicitado)) {
+    return { mes: mesSolicitado, erro: `A aba da planilha é de ${meses.map(rotuloMes).join(', ')}, não de ${rotuloMes(mesSolicitado)}.` };
+  }
+
+  const inicioProximoMes = new Date(Date.UTC(Number(mesSolicitado.slice(0, 4)), numeroMes, 1)).toISOString().slice(0, 10);
+  const existentes = (await readPages(base44.entities.Shift, {
+    date: { $gte: `${mesSolicitado}-01`, $lt: inicioProximoMes },
+  })).filter((registro) => hospitalKey(registro.hospital) === hospitalKey(hospital));
+
+  const porChave = new Map();
+  for (const registro of existentes) {
+    const chaveRegistro = chaveDoRegisto(registro);
+    porChave.set(chaveRegistro, [...(porChave.get(chaveRegistro) || []), registro]);
+  }
+
+  const novos = [];
+  const atualizacoes = [];
+  const aApagar = [];
+  const profissionais = new Set();
+  const semMedico = new Set();
+  const chavesDaPlanilha = new Set();
+  let ignorados = 0;
+
+  for (const plantao of plantoes) {
+    const medico = acharMedicoEm(contexto, plantao.nome);
+    const doctorName = medico?.full_name || plantao.nome;
+    if (!medico) semMedico.add(plantao.nome);
+    profissionais.add(doctorName);
+
+    const registro = {
+      date: plantao.date,
+      doctor_id: medico?.id || '',
+      doctor_name: doctorName,
+      hospital,
+      shift_type: plantao.shift_type,
+      period: plantao.period,
+    };
+    const chavePlantao = chaveDoRegisto(registro);
+    chavesDaPlanilha.add(chavePlantao);
+
+    const existentesDoDia = porChave.get(chavePlantao) || [];
+    if (!existentesDoDia.length) {
+      const cotacao = quoteShift(contexto, { ...registro, usar_valor_informado: false });
+      novos.push({ ...registro, value: cotacao.value, status: 'Realizado', notes: plantao.notes });
+      continue;
+    }
+
+    // Já existe no app: atualiza esse registo e apaga cópias que a própria importação criou antes.
+    const principal = existentesDoDia.find((item) => !daPlanilha(item)) || existentesDoDia[0];
+    for (const copia of existentesDoDia) {
+      if (copia.id !== principal.id && daPlanilha(copia) && copia.status !== 'Pago') aApagar.push(copia.id);
+    }
+    if (principal.status === 'Pago') {
+      ignorados += 1;
+      continue;
+    }
+
+    const mudancas = {};
+    if (daPlanilha(principal)) {
+      const cotacao = quoteShift(contexto, { ...principal, ...registro });
+      if (principal.doctor_id !== registro.doctor_id) mudancas.doctor_id = registro.doctor_id;
+      if (principal.doctor_name !== registro.doctor_name) mudancas.doctor_name = registro.doctor_name;
+      if (normalizeName(principal.shift_type) !== normalizeName(plantao.shift_type)) mudancas.shift_type = plantao.shift_type;
+      if (principal.period !== plantao.period) mudancas.period = plantao.period;
+      if (principal.value !== cotacao.value) mudancas.value = cotacao.value;
+      if (principal.notes !== plantao.notes) mudancas.notes = plantao.notes;
+    } else if (!principal.doctor_id && registro.doctor_id) {
+      mudancas.doctor_id = registro.doctor_id;
+    }
+    if (!Object.keys(mudancas).length) {
+      ignorados += 1;
+      continue;
+    }
+    atualizacoes.push({ id: principal.id, ...mudancas });
+  }
+
+  // Mantém a lista fiel à planilha: apaga apenas importações anteriores que saíram
+  // da escala no mesmo dia (nunca plantões já pagos nem os editados manualmente).
+  const datasNaPlanilha = new Set(plantoes.map((p) => dataIso(p.date)));
+  for (const registro of existentes) {
+    if (
+      daPlanilha(registro) &&
+      registro.status !== 'Pago' &&
+      datasNaPlanilha.has(dataIso(registro.date)) &&
+      !chavesDaPlanilha.has(chaveDoRegisto(registro))
+    ) {
+      aApagar.push(registro.id);
+    }
+  }
+
+  const idsApagar = [...new Set(aApagar)];
+  const resultado = {
+    mes: mesSolicitado,
+    meses,
+    origem: url,
+    encontrados: plantoes.length,
+    criados: novos.length,
+    atualizados: atualizacoes.length,
+    removidos: idsApagar.length,
+    ignorados,
+    profissionais: [...profissionais],
+    semMedico: [...semMedico],
+    naoReconhecidos,
+    novos,
+    alteracoes: atualizacoes,
+  };
+  if (dryRun) return resultado;
+
+  for (let i = 0; i < novos.length; i += 100) {
+    await base44.entities.Shift.bulkCreate(novos.slice(i, i + 100));
+  }
+  for (let i = 0; i < atualizacoes.length; i += 100) {
+    await base44.entities.Shift.bulkUpdate(atualizacoes.slice(i, i + 100));
+  }
+  if (idsApagar.length) {
+    await base44.entities.Shift.deleteMany({ id: { $in: idsApagar } });
+  }
+
+  return resultado;
+};
+
 export default async function (req) {
   try {
     const base44 = createClientFromRequest(req);
@@ -257,174 +408,73 @@ export default async function (req) {
     if (!user) return Response.json({ error: 'Sessão inválida.' }, { status: 401 });
     if (user.role !== 'admin') return Response.json({ error: 'Apenas administradores podem importar plantões.' }, { status: 403 });
 
-    const { hospital, mes, dryRun = false } = await req.json().catch(() => ({}));
-    if (typeof dryRun !== 'boolean') return Response.json({ error: 'Prévia inválida.' }, { status: 400 });
+    const { hospital, mes, ano, todosOsMeses = false, dryRun = false } = await req.json().catch(() => ({}));
     if (typeof hospital !== 'string' || !hospital.trim() || hospital.length > 200) {
       return Response.json({ error: 'Indique o hospital dos plantões.' }, { status: 400 });
     }
-    const mesSolicitado = mes ?? new Intl.DateTimeFormat('sv-SE', {
+    if (typeof dryRun !== 'boolean' || typeof todosOsMeses !== 'boolean') {
+      return Response.json({ error: 'Pedido inválido.' }, { status: 400 });
+    }
+    if (todosOsMeses && (!Number.isInteger(ano) || ano < 2000 || ano > 2100)) {
+      return Response.json({ error: 'Indique o ano a corrigir.' }, { status: 400 });
+    }
+
+    const mesSolicitado = todosOsMeses ? '' : mes ?? new Intl.DateTimeFormat('sv-SE', {
       timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit',
     }).format(new Date());
-    if (typeof mesSolicitado !== 'string' || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(mesSolicitado)) {
+    if (!todosOsMeses && (typeof mesSolicitado !== 'string' || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(mesSolicitado))) {
       return Response.json({ error: 'Indique o mês no formato AAAA-MM.' }, { status: 400 });
-    }
-    const numeroMes = Number(mesSolicitado.slice(5));
-    const origem = mesSolicitado.startsWith('2026-') ? SHEET_2026 : SHEET_URL;
-    const url = `${origem}&gid=${ABAS_POR_MES[numeroMes]}`;
-    const resposta = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
-    if (!resposta.ok) return Response.json({ error: `Não foi possível ler a planilha (${resposta.status}).` }, { status: 502 });
-
-    const { plantoes, naoReconhecidos } = extrairPlantoes(lerCsv(await resposta.text()));
-    if (!plantoes.length) return Response.json({ error: `Nenhum plantão encontrado na aba de ${rotuloMes(mesSolicitado)}.` }, { status: 400 });
-
-    // O ano vem do rótulo da própria aba (ex.: "DEZEMBRO / 2027"). Plantões nunca mudam
-    // de ano: se a aba não for do mês e ano escolhidos na agenda, nada é alterado.
-    const meses = [...new Set(plantoes.map((p) => p.date.slice(0, 7)))].sort().reverse();
-    if (meses.some((mesPlanilha) => mesPlanilha !== mesSolicitado)) {
-      return Response.json({
-        error: `A aba da planilha é de ${meses.map(rotuloMes).join(', ')}, não de ${rotuloMes(mesSolicitado)}. Nenhum plantão foi alterado.`,
-        mesSolicitado,
-        meses,
-      }, { status: 409 });
     }
 
     const contexto = await loadPricing(base44);
     const hospitalNome = contexto.hospitals.find((h) => hospitalKey(h.name) === hospitalKey(hospital))?.name;
     if (!hospitalNome) return Response.json({ error: 'Hospital não encontrado.' }, { status: 400 });
 
-    const acharMedico = (nome) => {
-      const alvo = normalizeName(nome);
-      if (!alvo) return null;
-      const exato = contexto.doctors.find((d) => normalizeName(d.full_name) === alvo);
-      if (exato) return exato;
-      const parciais = contexto.doctors.filter((d) => {
-        const nomeMedico = normalizeName(d.full_name);
-        return nomeMedico.includes(alvo) || alvo.includes(nomeMedico);
-      });
-      return parciais.length === 1 ? parciais[0] : null;
-    };
-
-    const chave = (registro) => `${dataIso(registro.date)}|${normalizeName(registro.doctor_name)}|${baseDoRegisto(registro)}`;
-    const daPlanilha = (registro) => String(registro.notes || '').startsWith('Escala Google');
-
-    const inicioProximoMes = new Date(Date.UTC(Number(mesSolicitado.slice(0, 4)), numeroMes, 1)).toISOString().slice(0, 10);
-    const existentes = (await readPages(base44.entities.Shift, {
-      date: { $gte: `${mesSolicitado}-01`, $lt: inicioProximoMes },
-    })).filter((registro) => hospitalKey(registro.hospital) === hospitalKey(hospitalNome));
-
-    const porChave = new Map();
-    for (const registro of existentes) {
-      const chaveRegistro = chave(registro);
-      porChave.set(chaveRegistro, [...(porChave.get(chaveRegistro) || []), registro]);
+    if (!todosOsMeses) {
+      const resultado = await importarMes({ base44, contexto, hospital: hospitalNome, mesSolicitado, dryRun });
+      if (resultado.erro) return Response.json({ error: resultado.erro, mesSolicitado, meses: resultado.meses }, { status: 409 });
+      if (resultado.vazio) return Response.json({ error: `Nenhum plantão encontrado na aba de ${rotuloMes(mesSolicitado)}.` }, { status: 400 });
+      return Response.json({ ...resultado, hospital: hospitalNome });
     }
 
-    const novos = [];
-    const atualizacoes = [];
-    const aApagar = [];
+    // Ano inteiro: um mês de cada vez, para respeitar os limites de escrita da base.
+    const meses = [];
+    const erros = [];
+    const totais = { encontrados: 0, criados: 0, atualizados: 0, removidos: 0, ignorados: 0 };
     const profissionais = new Set();
     const semMedico = new Set();
-    const chavesDaPlanilha = new Set();
-    let ignorados = 0;
-    let atualizados = 0;
-
-    for (const plantao of plantoes) {
-      const medico = acharMedico(plantao.nome);
-      const doctorName = medico?.full_name || plantao.nome;
-      if (!medico) semMedico.add(plantao.nome);
-      profissionais.add(doctorName);
-
-      const registro = {
-        date: plantao.date,
-        doctor_id: medico?.id || '',
-        doctor_name: doctorName,
-        hospital: hospitalNome,
-        shift_type: plantao.shift_type,
-        period: plantao.period,
-      };
-      const chavePlantao = chave(registro);
-      chavesDaPlanilha.add(chavePlantao);
-
-      const existentesDoDia = porChave.get(chavePlantao) || [];
-      if (!existentesDoDia.length) {
-        const cotacao = quoteShift(contexto, { ...registro, usar_valor_informado: false });
-        novos.push({ ...registro, value: cotacao.value, status: 'Realizado', notes: plantao.notes });
-        continue;
-      }
-
-      // Já existe no app: atualiza esse registo e apaga cópias que a própria importação criou antes.
-      const principal = existentesDoDia.find((item) => !daPlanilha(item)) || existentesDoDia[0];
-      for (const copia of existentesDoDia) {
-        if (copia.id !== principal.id && daPlanilha(copia) && copia.status !== 'Pago') aApagar.push(copia.id);
-      }
-      if (principal.status === 'Pago') {
-        ignorados += 1;
-        continue;
-      }
-
-      const mudancas = {};
-      if (daPlanilha(principal)) {
-        const cotacao = quoteShift(contexto, { ...principal, ...registro });
-        if (principal.doctor_id !== registro.doctor_id) mudancas.doctor_id = registro.doctor_id;
-        if (principal.doctor_name !== registro.doctor_name) mudancas.doctor_name = registro.doctor_name;
-        if (normalizeName(principal.shift_type) !== normalizeName(plantao.shift_type)) mudancas.shift_type = plantao.shift_type;
-        if (principal.period !== plantao.period) mudancas.period = plantao.period;
-        if (principal.value !== cotacao.value) mudancas.value = cotacao.value;
-        if (principal.notes !== plantao.notes) mudancas.notes = plantao.notes;
-      } else if (!principal.doctor_id && registro.doctor_id) {
-        mudancas.doctor_id = registro.doctor_id;
-      }
-      if (!Object.keys(mudancas).length) {
-        ignorados += 1;
-        continue;
-      }
-      atualizacoes.push({ id: principal.id, ...mudancas });
-      atualizados += 1;
-    }
-
-    // Mantém a lista fiel à planilha: apaga apenas importações anteriores que saíram
-    // da escala no mesmo dia (nunca plantões já pagos nem os editados manualmente).
-    const datasNaPlanilha = new Set(plantoes.map((p) => dataIso(p.date)));
-    for (const registro of existentes) {
-      if (
-        daPlanilha(registro) &&
-        registro.status !== 'Pago' &&
-        datasNaPlanilha.has(dataIso(registro.date)) &&
-        !chavesDaPlanilha.has(chave(registro))
-      ) {
-        aApagar.push(registro.id);
-      }
-    }
-
-    const idsApagar = [...new Set(aApagar)];
-    if (dryRun) return Response.json({
-      dryRun: true, hospital: hospitalNome, meses, origem: url,
-      encontrados: plantoes.length, criados: novos.length, atualizados,
-      removidos: idsApagar.length, ignorados, semMedico: [...semMedico],
-      naoReconhecidos, alteracoes: atualizacoes,
-      novos: novos.map(({ date, doctor_name, shift_type, period, value }) => ({ date, doctor_name, shift_type, period, value })),
-    });
-    for (let i = 0; i < novos.length; i += 100) {
-      await base44.entities.Shift.bulkCreate(novos.slice(i, i + 100));
-    }
-    for (let i = 0; i < atualizacoes.length; i += 100) {
-      await base44.entities.Shift.bulkUpdate(atualizacoes.slice(i, i + 100));
-    }
-    if (idsApagar.length) {
-      await base44.entities.Shift.deleteMany({ id: { $in: idsApagar } });
+    const naoReconhecidos = [];
+    const alteracoes = [];
+    const novos = [];
+    for (let numero = 1; numero <= 12; numero += 1) {
+      const alvo = `${ano}-${String(numero).padStart(2, '0')}`;
+      const resultado = await importarMes({ base44, contexto, hospital: hospitalNome, mesSolicitado: alvo, dryRun });
+      if (resultado.erro) { erros.push({ mes: alvo, erro: resultado.erro }); continue; }
+      if (resultado.vazio) continue;
+      meses.push(alvo);
+      totais.encontrados += resultado.encontrados;
+      totais.criados += resultado.criados;
+      totais.atualizados += resultado.atualizados;
+      totais.removidos += resultado.removidos;
+      totais.ignorados += resultado.ignorados;
+      resultado.profissionais.forEach((nome) => profissionais.add(nome));
+      resultado.semMedico.forEach((nome) => semMedico.add(nome));
+      naoReconhecidos.push(...resultado.naoReconhecidos);
+      alteracoes.push(...resultado.alteracoes);
+      novos.push(...resultado.novos.map(({ date, doctor_name, shift_type, period, value }) => ({ date, doctor_name, shift_type, period, value })));
     }
 
     return Response.json({
+      ano,
       hospital: hospitalNome,
       meses,
-      encontrados: plantoes.length,
-      criados: novos.length,
-      atualizados,
-      removidos: idsApagar.length,
-      ignorados,
+      ...totais,
       profissionais: [...profissionais],
       semMedico: [...semMedico].slice(0, 20),
       naoReconhecidos: naoReconhecidos.slice(0, 20),
-      plantoes: novos.map((p) => ({ date: p.date, doctor_name: p.doctor_name, shift_type: p.shift_type, period: p.period, value: p.value })),
+      erros,
+      alteracoes,
+      plantoes: novos.slice(0, 20),
     });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
