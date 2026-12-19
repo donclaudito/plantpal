@@ -48,7 +48,7 @@ export default function CalendarShiftCard({
         if (!isDragging && onClick) onClick(shift);
       }}
       className={`group relative rounded-xl transition-all hover:shadow-lg ${compact ? 'p-2 text-xs' : 'p-3'} ${
-        !isViewer ? 'cursor-move' : 'cursor-pointer'
+        !isViewer ? 'cursor-move' : onClick ? 'cursor-pointer' : 'cursor-default'
       } ${isDragging ? 'opacity-50 scale-95' : ''} ${color.bg} border ${color.border} ${
         isSelected ? 'ring-2 ring-blue-600 dark:ring-blue-400' : ''
       }`}

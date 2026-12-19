@@ -115,8 +115,11 @@ export default function CalendarView({
                   <>
                     <div className="flex items-center justify-between mb-2">
                       {isPreview ? (
-                        <span className="w-8 h-8 flex items-center justify-center font-black text-sm text-slate-400 dark:text-slate-500">
-                          {dayData.day}
+                        <span className="flex items-center gap-1 text-slate-400 dark:text-slate-500">
+                          <span className="w-8 h-8 flex items-center justify-center font-black text-sm">
+                            {dayData.day}
+                          </span>
+                          <span className="text-[8px] font-black uppercase tracking-widest">prévia</span>
                         </span>
                       ) : (
                         <button
@@ -141,7 +144,7 @@ export default function CalendarView({
                       )}
                     </div>
 
-                    <div className="space-y-1.5">
+                    <div className={`space-y-1.5 ${isPreview ? 'opacity-50 saturate-50' : ''}`}>
                       {ordenarPlantoes(dayData.shifts).map(shift => (
                         <CalendarShiftCard
                           key={shift.id}
@@ -155,7 +158,7 @@ export default function CalendarView({
                             onDragStart: !isViewer && !isPreview ? (e) => handleDragStart(e, shift) : undefined,
                             onDragEnd: !isViewer && !isPreview ? () => setDraggedShift(null) : undefined,
                           }}
-                          onClick={onViewShiftDetails}
+                          onClick={isPreview ? undefined : onViewShiftDetails}
                           onDelete={isPreview ? undefined : onDeleteShift}
                         />
                       ))}
@@ -166,19 +169,19 @@ export default function CalendarView({
                           surgery={surgery}
                           compact
                           isDragging={draggedSurgery?.id === surgery.id}
-                          isViewer={isViewer}
+                          isViewer={isViewer || isPreview}
                           dragProps={{
-                            draggable: !isViewer,
-                            onDragStart: !isViewer ? (e) => {
+                            draggable: !isViewer && !isPreview,
+                            onDragStart: !isViewer && !isPreview ? (e) => {
                               e.stopPropagation();
                               setDraggedSurgery(surgery);
                               setDraggedShift(null);
                               e.dataTransfer.effectAllowed = 'move';
                             } : undefined,
-                            onDragEnd: !isViewer ? () => setDraggedSurgery(null) : undefined,
+                            onDragEnd: !isViewer && !isPreview ? () => setDraggedSurgery(null) : undefined,
                           }}
-                          onClick={onViewSurgery}
-                          onDelete={onDeleteSurgery}
+                          onClick={isPreview ? undefined : onViewSurgery}
+                          onDelete={isPreview ? undefined : onDeleteSurgery}
                         />
                       ))}
                     </div>
