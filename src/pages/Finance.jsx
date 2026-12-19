@@ -148,7 +148,7 @@ export default function Finance() {
         <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-md">
           <div className="flex items-center gap-3 mb-2">
             <Calendar className="text-blue-600 dark:text-blue-400" size={24} />
-            <span className="text-xs font-black text-slate-500 dark:text-slate-400 uppercase">Plantões (12h)</span>
+            <span className="text-xs font-black text-slate-500 dark:text-slate-400 uppercase">Plantões</span>
           </div>
           <p className="text-3xl font-black text-slate-900 dark:text-white">{formatQuantity(totals.plantoes ?? totals.quantity)}</p>
         </div>
