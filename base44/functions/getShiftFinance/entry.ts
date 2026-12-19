@@ -82,7 +82,7 @@ export default async function(req) {
       wantsSurgeries ? client.entities.Procedimento.aggregate({ query: surgeryQuery, groupBy: ['doctor_name', 'hospital_name', ...(allMonths ? ['data'] : [])] }) : { rows: [], truncated: false },
       wantsConsultas ? readPages(client.entities.Procedimento, consultaQuery) : [],
       wantsConsultas ? readPages(client.entities.Shift, consultaShiftQuery) : [],
-      readDistinct(client.entities.Shift, 'date'),
+      allMonths ? { items: [] } : readDistinct(client.entities.Shift, 'date'),
       allMonths ? readPages(client.entities.Shift, shiftQuery) : []
     ]);
     if (estimated.truncated || actual.truncated || surgeries.truncated) return Response.json({ error: 'Selecione um médico ou hospital para reduzir o relatório.' }, { status: 400 });
@@ -119,7 +119,13 @@ export default async function(req) {
         : undefined,
     }));
     const views = financialViews(summary);
-    const availableMonths = Array.from(new Set(dates.items.map(monthKeyOfDate).filter(Boolean))).sort().reverse();
+    // Com todos os meses os plantões já estão lidos: os meses saem deles, sem
+    // mais uma leitura só para descobrir datas.
+    const availableMonths = Array.from(new Set([
+      ...dates.items.map(monthKeyOfDate),
+      ...plantoesCompletos.map(shift => monthKeyOfDate(shift.date)),
+      ...plantoesConsulta.map(shift => monthKeyOfDate(shift.date)),
+    ].filter(Boolean))).sort().reverse();
     return Response.json({ summary: summaryDetalhado, ...views, monthlyReport: monthlyFinancialReport(summary, allMonths ? '' : `${year}-${String(month).padStart(2, '0')}`), availableMonths, doctorOptions: options(context.doctors, doctorNames.items, 'full_name', normalizeName), hospitalOptions: options(context.hospitals, hospitalNames.items, 'name', hospitalKey) });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });

@@ -14,6 +14,10 @@ import FinanceCategoryTotals from '@/components/finance/FinanceCategoryTotals';
 
 const PERIOD_LABELS = { consultas: 'Período de consultas', cirurgias: 'Cirurgias do convênio' };
 
+// Os valores só mudam com os registos: não vale a pena voltar a pedir tudo a
+// cada foco da janela (era o que esgotava o limite de leituras).
+const CACHE = { staleTime: 5 * 60 * 1000, refetchOnWindowFocus: false };
+
 export default function Finance() {
   const { data: user } = useQuery({
     queryKey: ['user'],
@@ -42,6 +46,7 @@ export default function Finance() {
       return response.data;
     },
     enabled: !!user,
+    ...CACHE,
   });
   const financialSummary = report?.summary || [];
   const doctorOptions = report?.doctorOptions || [];

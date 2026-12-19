@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Download } from 'lucide-react';
 import { formatMonthLabel, monthKeyFromDate } from '@/lib/dateKeys';
-import { normalizarNome, normalizarHospital, opcoesMedicos, opcoesHospitais } from '@/lib/shiftFilters';
+import { normalizarNome, normalizarHospital } from '@/lib/shiftFilters';
 import { resumirPorMes, resumoDoMes } from '@/lib/relatorioMensal';
 import RelatorioFiltros from '@/components/relatorios/RelatorioFiltros';
 import RelatorioTotais from '@/components/relatorios/RelatorioTotais';
@@ -12,6 +12,10 @@ import GanhosMensais from '@/components/relatorios/GanhosMensais';
 import DetalhamentoFinanceiro from '@/components/relatorios/DetalhamentoFinanceiro';
 import ConferenciaFinanceira from '@/components/relatorios/ConferenciaFinanceira';
 import useFinancialFilters from '@/components/finance/useFinancialFilters';
+
+// Os dados só mudam quando o utilizador os edita: não vale a pena voltar a
+// pedir tudo a cada foco da janela (era o que esgotava o limite de leituras).
+const CACHE = { staleTime: 5 * 60 * 1000, refetchOnWindowFocus: false };
 
 export default function Relatorios() {
 
@@ -28,61 +32,25 @@ export default function Relatorios() {
     setFilters({ year, month, allMonths: false });
   };
 
-  const { data: doctors = [] } = useQuery({
-    queryKey: ['doctors', user?.email],
-    queryFn: () => base44.entities.Doctor.list('full_name'),
+  // A página lê apenas os plantões de consultas (para as horas). Médicos,
+  // hospitais, meses e valores vêm do cálculo no servidor, o que evita
+  // descarregar a base inteira a cada visita.
+  const { data: consultaShifts = [], isPending: loadingShifts } = useQuery({
+    queryKey: ['shifts', 'consultas', 'relatorios', user?.email],
+    queryFn: async () => (
+      await base44.entities.Shift.filter({ period: 'consultas' }, { sort: '-date', limit: 500 })
+    ).items,
     enabled: !!user,
-  });
-
-  const { data: hospitals = [] } = useQuery({
-    queryKey: ['hospitals', user?.email],
-    queryFn: () => base44.entities.Hospital.list('name'),
-    enabled: !!user,
-  });
-
-  const { data: shifts = [], isPending: loadingShifts } = useQuery({
-    queryKey: ['shifts', 'relatorios', user?.email],
-    queryFn: async () => {
-      const todos = [];
-      let cursor = null;
-      do {
-        const page = await base44.entities.Shift.filter({}, { sort: '-date', limit: 200, ...(cursor ? { cursor } : {}) });
-        todos.push(...page.items);
-        cursor = page.has_more ? page.next_cursor : null;
-      } while (cursor);
-      return todos;
-    },
-    enabled: !!user,
-  });
-
-  const { data: cirurgias = [], isPending: loadingCirurgias } = useQuery({
-    queryKey: ['cirurgias', 'relatorios', user?.email],
-    queryFn: async () => {
-      const todas = [];
-      let cursor = null;
-      do {
-        const page = await base44.entities.Procedimento.filter({ tipo: 'Cirurgia' }, { sort: '-data', limit: 200, ...(cursor ? { cursor } : {}) });
-        todas.push(...page.items);
-        cursor = page.has_more ? page.next_cursor : null;
-      } while (cursor);
-      return todas;
-    },
-    enabled: !!user,
+    ...CACHE,
   });
 
   const { data: consultas = [], isPending: loadingConsultas } = useQuery({
     queryKey: ['consultas', 'relatorios', user?.email],
-    queryFn: async () => {
-      const todas = [];
-      let cursor = null;
-      do {
-        const page = await base44.entities.Procedimento.filter({ tipo: 'Consulta' }, { sort: '-data', limit: 200, ...(cursor ? { cursor } : {}) });
-        todas.push(...page.items);
-        cursor = page.has_more ? page.next_cursor : null;
-      } while (cursor);
-      return todas;
-    },
+    queryFn: async () => (
+      await base44.entities.Procedimento.filter({ tipo: 'Consulta' }, { sort: '-data', limit: 500 })
+    ).items,
     enabled: !!user,
+    ...CACHE,
   });
 
   const mesSelecionado = selectedMonth !== 'all';
@@ -104,6 +72,7 @@ export default function Relatorios() {
       return pedirFinanceiro({ year, month, doctor: selectedDoctor, hospital: selectedHospital, period: selectedPeriod });
     },
     enabled: !!user && mesSelecionado,
+    ...CACHE,
   });
 
   const reports = financialData?.reports || { totals: { bruto: 0, descontos: 0, liquido: 0, numShifts: 0 }, byHospital: [], byDoctor: [], byDoctorHospital: [] };
@@ -119,6 +88,7 @@ export default function Relatorios() {
       period: selectedPeriod,
     }),
     enabled: !!user,
+    ...CACHE,
   });
 
   const mesmoMedico = (nome) => selectedDoctor === 'all' || normalizarNome(nome) === normalizarNome(selectedDoctor);
@@ -126,13 +96,8 @@ export default function Relatorios() {
   const noMes = (data) => selectedMonth === 'all' || monthKeyFromDate(data) === selectedMonth;
 
   const plantoesFiltrados = useMemo(
-    () => shifts.filter((s) => mesmoMedico(s.doctor_name) && mesmoHospital(s.hospital) && noMes(s.date)),
-    [shifts, selectedDoctor, selectedHospital, selectedMonth]
-  );
-
-  const cirurgiasFiltradas = useMemo(
-    () => cirurgias.filter((p) => mesmoMedico(p.doctor_name) && mesmoHospital(p.hospital_name) && noMes(p.data)),
-    [cirurgias, selectedDoctor, selectedHospital, selectedMonth]
+    () => consultaShifts.filter((s) => mesmoMedico(s.doctor_name) && mesmoHospital(s.hospital) && noMes(s.date)),
+    [consultaShifts, selectedDoctor, selectedHospital, selectedMonth]
   );
 
   const consultasFiltradas = useMemo(
@@ -140,22 +105,22 @@ export default function Relatorios() {
     [consultas, selectedDoctor, selectedHospital, selectedMonth]
   );
 
-  // As opções dos filtros saem dos nomes que existem nos registos, para que
-  // escolher um médico ou hospital realmente encontre os plantões.
+  // As opções dos filtros vêm do cálculo no servidor (todos os médicos e
+  // hospitais dos registos), sem descarregar os plantões no navegador.
   const opcoesMedico = useMemo(
-    () => opcoesMedicos(doctors, shifts).map((o) => ({ id: o.value, full_name: o.label })),
-    [doctors, shifts]
+    () => (financeiroMensal?.doctorOptions || financialData?.doctorOptions || []).map((o) => ({ id: o.value, full_name: o.label })),
+    [financeiroMensal, financialData]
   );
   const opcoesHospital = useMemo(
-    () => opcoesHospitais(hospitals, shifts).map((o) => ({ id: o.value, name: o.label })),
-    [hospitals, shifts]
+    () => (financeiroMensal?.hospitalOptions || financialData?.hospitalOptions || []).map((o) => ({ id: o.value, name: o.label })),
+    [financeiroMensal, financialData]
   );
 
   // Horas das consultas continuam a vir dos registos; os valores e as
   // quantidades vêm do cálculo financeiro, para baterem com Finanças.
   const resumoHoras = useMemo(
-    () => resumirPorMes({ shifts: plantoesFiltrados, procedimentos: cirurgiasFiltradas, consultas: consultasFiltradas }),
-    [plantoesFiltrados, cirurgiasFiltradas, consultasFiltradas]
+    () => resumirPorMes({ shifts: plantoesFiltrados, consultas: consultasFiltradas }),
+    [plantoesFiltrados, consultasFiltradas]
   );
 
   const resumo = useMemo(() => {
@@ -172,14 +137,12 @@ export default function Relatorios() {
 
   const meses = useMemo(() => {
     const chaves = new Set([
-      ...shifts.map((s) => monthKeyFromDate(s.date)),
-      ...cirurgias.map((p) => monthKeyFromDate(p.data)),
-      ...consultas.map((p) => monthKeyFromDate(p.data)),
+      ...(financeiroMensal?.monthlyReport?.rows || []).map((row) => row.mes),
       ...(financialData?.availableMonths || []),
       ...(financeiroMensal?.availableMonths || []),
     ]);
     return Array.from(chaves).filter(Boolean).sort().reverse();
-  }, [shifts, cirurgias, consultas, financialData, financeiroMensal]);
+  }, [financialData, financeiroMensal]);
 
   const periodoLabel = selectedMonth === 'all' ? 'todos os meses' : formatMonthLabel(selectedMonth);
 
@@ -236,7 +199,7 @@ export default function Relatorios() {
     return <div className="p-6 space-y-3"><p role="alert" className="text-destructive">Não foi possível carregar os relatórios: {erroFinanceiroMensal.message}</p><Button onClick={repetir}>Tentar novamente</Button></div>;
   }
 
-  if (!user || loadingShifts || loadingCirurgias || loadingConsultas || loadingFinanceiroMensal) {
+  if (!user || loadingShifts || loadingConsultas || loadingFinanceiroMensal) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center">
