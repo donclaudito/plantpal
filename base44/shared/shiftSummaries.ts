@@ -1,4 +1,4 @@
-import { quoteShift, quoteSurgeries, appliesTo, hospitalKey, normalizeName, money, twelveHourWeight } from './shiftPricing.ts';
+import { quoteShift, quoteSurgeries, appliesTo, hospitalKey, normalizeName, money, twelveHourWeight, periodKey, shiftCategory, shiftCategoryLabel } from './shiftPricing.ts';
 
 export function monthKeyOfDate(date) {
   const value = String(date || '');
@@ -15,7 +15,7 @@ export function summarizeShifts(context, rows, allMonths, surgeryRows = []) {
     if (!quote) continue;
     const monthKey = allMonths ? monthKeyOfDate(row.data) : '';
     const key = JSON.stringify([quote.doctorId || normalizeName(row.doctor_name), quote.hospitalId || hospitalKey(row.hospital_name), 'cirurgias', monthKey]);
-    if (!grouped.has(key)) grouped.set(key, { doctorId: quote.doctorId, hospitalId: quote.hospitalId, doctorName: quote.doctorName, hospitalName: quote.hospitalName, period: 'cirurgias', monthKey, quantity: 0, grossValue: 0, discountValue: 0, netValue: 0, discountDetails: [] });
+    if (!grouped.has(key)) grouped.set(key, { doctorId: quote.doctorId, hospitalId: quote.hospitalId, doctorName: quote.doctorName, hospitalName: quote.hospitalName, period: 'cirurgias', shiftType: 'CIRURGIA', shiftTypeLabel: 'Cirurgia', monthKey, quantity: 0, grossValue: 0, discountValue: 0, netValue: 0, discountDetails: [] });
     const item = grouped.get(key);
     item.quantity += row.count;
     item.grossValue += money(quote.baseValue * row.count);
@@ -29,10 +29,11 @@ export function summarizeShifts(context, rows, allMonths, surgeryRows = []) {
   for (const row of rows) {
     const quote = quoteShift(context, { ...row, value: 0 });
     const multiplier = row.count;
-    const period = quote.billingMode === 'por_periodo' ? 'consultas' : row.period || '12h';
+    const period = quote.billingMode === 'por_periodo' ? 'consultas' : periodKey(row.period) || '12h';
+    const shiftType = shiftCategory(row, period);
     const monthKey = allMonths ? monthKeyOfDate(row.date) : '';
-    const key = JSON.stringify([quote.doctorId || normalizeName(row.doctor_name), quote.hospitalId || hospitalKey(row.hospital), period, monthKey]);
-    if (!grouped.has(key)) grouped.set(key, { doctorId: quote.doctorId, hospitalId: quote.hospitalId, doctorName: quote.doctorName, hospitalName: quote.hospitalName, period, monthKey, quantity: 0, grossValue: 0, discountValue: 0, netValue: 0, discountDetails: [] });
+    const key = JSON.stringify([quote.doctorId || normalizeName(row.doctor_name), quote.hospitalId || hospitalKey(row.hospital), shiftType, period, monthKey]);
+    if (!grouped.has(key)) grouped.set(key, { doctorId: quote.doctorId, hospitalId: quote.hospitalId, doctorName: quote.doctorName, hospitalName: quote.hospitalName, period, shiftType, shiftTypeLabel: shiftCategoryLabel(shiftType), monthKey, quantity: 0, grossValue: 0, discountValue: 0, netValue: 0, discountDetails: [] });
     const item = grouped.get(key);
     item.quantity = money(item.quantity + row.count * twelveHourWeight(period));
     item.grossValue += quote.configured || quote.manual ? money(quote.baseValue * multiplier) : money(row.sum_value);

@@ -9,6 +9,46 @@ export const hospitalKey = (value) => {
   return HOSPITAL_ALIASES[name] || name;
 };
 export const money = (value) => Math.round((Number(value) || 0) * 100) / 100;
+
+// Rótulos equivalentes do mesmo turno (Diurno, Diurno manhã, Diurno tarde,
+// Parcial) contam como a mesma categoria financeira. A duração continua a ser
+// lida do campo `period`, por isso 6h e 12h nunca se misturam.
+export const shiftTypeKey = (value) => {
+  const tipo = normalizeName(value);
+  if (!tipo) return '';
+  if (tipo.includes('AMBULATORIO')) return tipo.includes('CONVENIO') ? 'AMBULATORIO CONVENIO' : 'AMBULATORIO SUS';
+  if (tipo.includes('CIRURGIA')) return 'CIRURGIA';
+  if (tipo.includes('CONSULTA')) return 'CONSULTAS';
+  if (tipo.includes('RETAGUARDA')) return 'RETAGUARDA';
+  if (tipo.includes('COORDENADOR')) return 'COORDENADOR';
+  if (tipo.includes('PROFESSOR')) return 'PROFESSOR';
+  if (tipo.includes('24')) return '24H';
+  if (tipo.includes('NOTURN') || tipo.includes('NOITE')) return 'NOTURNO';
+  if (tipo.includes('DIURN') || tipo.includes('MANHA') || tipo.includes('TARDE') || tipo.includes('PARCIAL')) return 'DIURNO';
+  return tipo;
+};
+export const periodKey = (value) => String(value || '').trim().toLowerCase();
+// Categoria financeira do registo: um período de consultas é sempre consultas,
+// seja qual for o tipo escrito no plantão.
+export const shiftCategory = (shift, period = '') => {
+  const normalized = periodKey(period || shift?.period);
+  if (normalized === 'consultas') return 'CONSULTAS';
+  return shiftTypeKey(shift?.shift_type) || 'PLANTAO';
+};
+const SHIFT_CATEGORY_LABELS = {
+  DIURNO: 'Diurno',
+  NOTURNO: 'Noturno',
+  '24H': '24h',
+  CONSULTAS: 'Consultas',
+  CIRURGIA: 'Cirurgia',
+  'AMBULATORIO SUS': 'Ambulatório SUS',
+  'AMBULATORIO CONVENIO': 'Ambulatório Convênio',
+  RETAGUARDA: 'Retaguarda',
+  COORDENADOR: 'Coordenador',
+  PROFESSOR: 'Professor',
+  PLANTAO: 'Plantão',
+};
+export const shiftCategoryLabel = (key) => SHIFT_CATEGORY_LABELS[key] || 'Plantão';
 export function twelveHourWeight(period) {
   const hours = { '1h': 1, '2h': 2, '3h': 3, '4h': 4, '5h': 5, '6h': 6, '12h': 12, '24h': 24 }[String(period || '12h').trim().toLowerCase()];
   return hours ? Math.round((hours / 12) * 1000) / 1000 : 1;

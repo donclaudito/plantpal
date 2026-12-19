@@ -71,10 +71,11 @@ export default function Finance() {
   };
 
   const exportToCSV = () => {
-    const headers = ['Médico', 'Hospital', 'Período', 'Quantidade', 'Valor Bruto', 'Descontos', 'Valor Líquido'];
+    const headers = ['Médico', 'Hospital', 'Tipo', 'Período', 'Quantidade', 'Valor Bruto', 'Descontos', 'Valor Líquido'];
     const rows = financialSummary.map(item => [
       item.doctorName,
       item.hospitalName,
+      item.shiftTypeLabel || '',
       PERIOD_LABELS[item.period] || item.period,
       item.quantity,
       `R$ ${item.grossValue.toFixed(2)}`,
@@ -84,6 +85,7 @@ export default function Finance() {
 
     rows.push([
       'TOTAL',
+      '',
       '',
       '',
       totals.quantity,
@@ -266,6 +268,7 @@ export default function Finance() {
               <tr>
                 <th className="px-6 py-4 text-left text-xs font-black text-slate-600 dark:text-slate-400 uppercase">Médico</th>
                 <th className="px-6 py-4 text-left text-xs font-black text-slate-600 dark:text-slate-400 uppercase">Hospital</th>
+                <th className="px-6 py-4 text-left text-xs font-black text-slate-600 dark:text-slate-400 uppercase">Tipo</th>
                 <th className="px-6 py-4 text-left text-xs font-black text-slate-600 dark:text-slate-400 uppercase">Período</th>
                 <th className="px-6 py-4 text-right text-xs font-black text-slate-600 dark:text-slate-400 uppercase">Quantidade</th>
                 <th className="px-6 py-4 text-right text-xs font-black text-slate-600 dark:text-slate-400 uppercase">Valor Bruto</th>
@@ -278,6 +281,7 @@ export default function Finance() {
                 <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-slate-700/50">
                   <td className="px-6 py-4 text-sm font-bold text-slate-900 dark:text-white">{item.doctorName}</td>
                   <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-400">{item.hospitalName}</td>
+                  <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-400">{item.shiftTypeLabel || '—'}</td>
                   <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-400">{PERIOD_LABELS[item.period] || item.period}</td>
                   <td className="px-6 py-4 text-sm text-right font-bold text-slate-900 dark:text-white">
                     {item.period === 'consultas' ? (
@@ -312,7 +316,7 @@ export default function Finance() {
               ))}
               {financialSummary.length === 0 && (
                 <tr>
-                  <td colSpan="7" className="px-6 py-12 text-center text-slate-400 dark:text-slate-500">
+                  <td colSpan="8" className="px-6 py-12 text-center text-slate-400 dark:text-slate-500">
                     Nenhum plantão encontrado para os filtros selecionados
                   </td>
                 </tr>
@@ -321,7 +325,7 @@ export default function Finance() {
             {financialSummary.length > 0 && (
               <tfoot className="bg-slate-100 dark:bg-slate-700">
                 <tr>
-                  <td colSpan="3" className="px-6 py-4 text-sm font-black text-slate-900 dark:text-white uppercase">Total</td>
+                  <td colSpan="4" className="px-6 py-4 text-sm font-black text-slate-900 dark:text-white uppercase">Total</td>
                   <td className="px-6 py-4 text-sm text-right font-black text-slate-900 dark:text-white">{formatQuantity(totals.quantity)}</td>
                   <td className="px-6 py-4 text-sm text-right font-black text-green-600 dark:text-green-400">R$ {totals.grossValue.toFixed(2)}</td>
                   <td className="px-6 py-4 text-sm text-right font-black text-red-600 dark:text-red-400">R$ {totals.discountValue.toFixed(2)}</td>

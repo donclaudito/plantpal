@@ -34,7 +34,9 @@ export default async function(req) {
       query.$and.push({ hospital: { $in: hospitalNames.items.filter(name => hospitalKey(name) === hospitalKey(hospitalName)) } });
     }
     if (period !== 'all') query.$and.push({ period });
-    const groupBy = ['doctor_name', 'hospital', 'period', ...(allMonths ? ['date'] : [])];
+    // O tipo do plantão entra no agrupamento para que rótulos equivalentes
+    // (Diurno, Diurno manhã, Diurno tarde) fiquem na mesma categoria.
+    const groupBy = ['doctor_name', 'hospital', 'period', 'shift_type', ...(allMonths ? ['date'] : [])];
     const surgeryQuery = { $and: [{ tipo: 'Cirurgia' }, { tipo_pagamento: 'Convenio' }] };
     if (!allMonths) {
       const mm = String(month).padStart(2, '0');
