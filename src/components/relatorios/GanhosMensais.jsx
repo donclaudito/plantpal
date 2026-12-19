@@ -1,6 +1,7 @@
 import React from 'react';
 import { formatMonthLabel } from '@/lib/dateKeys';
 import { formatarHoras } from '@/lib/shiftHours';
+import QuantidadePlantoes from '@/components/relatorios/QuantidadePlantoes';
 
 const comHoras = (quantidade, horas) =>
   horas > 0 ? `${quantidade} · ${formatarHoras(horas)}h` : String(quantidade);
@@ -16,7 +17,7 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
       <div className="px-6 py-4 bg-slate-100 border-b border-slate-200">
         <h2 className="text-lg font-black text-slate-900">Ganhos por Mês</h2>
         <p className="text-xs font-bold text-slate-500 uppercase mt-1">
-          Quantidade e valor de cada categoria por mês, com os filtros de médico e hospital aplicados
+          Plantões em equivalentes de 12h (6h = 0,5); demais categorias por quantidade, com os filtros aplicados
         </p>
       </div>
       {rows.length === 0 ? (
@@ -45,7 +46,7 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
               {rows.map((row) => (
                 <tr key={row.mes} className={row.mes === selectedMonth ? 'bg-blue-50' : 'hover:bg-slate-50'}>
                   <td className="px-6 py-4 text-sm font-bold text-slate-900">{formatMonthLabel(row.mes)}</td>
-                  <td className="px-6 py-4 text-sm text-right text-slate-600">{row.plantoes}</td>
+                  <td className="px-6 py-4 text-sm text-right text-slate-600"><QuantidadePlantoes quantidade={row.plantoes} seis={row.plantoes6h} doze={row.plantoes12h} /></td>
                   <td className="px-6 py-4 text-sm text-right text-slate-700">{brl(row.valorPlantoes)}</td>
                   <td className="px-6 py-4 text-sm text-right text-slate-600">{comHoras(row.consultas, row.horasConsultas)}</td>
                   <td className="px-6 py-4 text-sm text-right text-slate-700">{brl(row.valorConsultas)}</td>
@@ -67,7 +68,7 @@ export default function GanhosMensais({ resumo, selectedMonth }) {
             <tfoot className="bg-slate-50 border-t-2 border-slate-200">
               <tr>
                 <td className="px-6 py-4 text-sm font-black text-slate-900 uppercase">Total</td>
-                <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{totais.plantoes}</td>
+                <td className="px-6 py-4 text-sm text-right font-black text-slate-900"><QuantidadePlantoes quantidade={totais.plantoes} seis={totais.plantoes6h} doze={totais.plantoes12h} /></td>
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{brl(totais.valorPlantoes)}</td>
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{comHoras(totais.consultas, totais.horasConsultas)}</td>
                 <td className="px-6 py-4 text-sm text-right font-black text-slate-900">{brl(totais.valorConsultas)}</td>

@@ -105,6 +105,9 @@ export const resumoDoMes = (resumo, mes) => {
   return row
     ? {
         plantoes: row.plantoes,
+        registrosPlantoes: row.registrosPlantoes,
+        plantoes6h: row.plantoes6h,
+        plantoes12h: row.plantoes12h,
         consultas: row.consultas,
         ambulatorios: row.ambulatorios,
         cirurgias: row.cirurgias,

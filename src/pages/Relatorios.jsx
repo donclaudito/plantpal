@@ -6,7 +6,6 @@ import { Download } from 'lucide-react';
 import { formatMonthLabel, monthKeyFromDate } from '@/lib/dateKeys';
 import { normalizarNome, normalizarHospital, opcoesMedicos, opcoesHospitais } from '@/lib/shiftFilters';
 import { resumirPorMes, resumoDoMes } from '@/lib/relatorioMensal';
-import { resumirDoFinanceiro } from '@/lib/relatorioFinanceiro';
 import RelatorioFiltros from '@/components/relatorios/RelatorioFiltros';
 import RelatorioTotais from '@/components/relatorios/RelatorioTotais';
 import GanhosMensais from '@/components/relatorios/GanhosMensais';
@@ -94,8 +93,8 @@ export default function Relatorios() {
 
   // Mesmo cálculo da página Finanças, agora para todos os meses de uma vez:
   // é daqui que saem os valores de cada mês no relatório.
-  const { data: financeiroMensal, isPending: loadingFinanceiroMensal } = useQuery({
-    queryKey: ['finance', 'mensal', user?.email, selectedDoctor, selectedHospital],
+  const { data: financeiroMensal, isPending: loadingFinanceiroMensal, error: erroFinanceiroMensal, refetch: recarregarFinanceiroMensal } = useQuery({
+    queryKey: ['finance', 'mensal', 'equivalentes-12h', user?.email, selectedDoctor, selectedHospital],
     queryFn: async () => (
       await base44.functions.invoke('getShiftFinance', {
         allMonths: true,
@@ -145,8 +144,7 @@ export default function Relatorios() {
   );
 
   const resumo = useMemo(() => {
-    if (!financeiroMensal?.summary) return resumoHoras;
-    const base = resumirDoFinanceiro(financeiroMensal.summary);
+    const base = financeiroMensal?.monthlyReport || { rows: [], totais: {}, totalGeral: 0 };
     const horasPorMes = new Map(resumoHoras.rows.map((row) => [row.mes, row.horasConsultas]));
     return {
       rows: base.rows.map((row) => ({ ...row, horasConsultas: horasPorMes.get(row.mes) || 0 })),
@@ -177,7 +175,7 @@ export default function Relatorios() {
     csv += `Hospital: ${selectedHospital === 'all' ? 'Todos' : selectedHospital}\n\n`;
 
     csv += '--- GANHOS POR MÊS ---\n';
-    csv += 'Mês,Plantões,Valor Plantões,Consultas,Valor Consultas,Ambulatórios,Valor Ambulatórios,Cirurgias,Valor Cirurgias,Total\n';
+    csv += 'Mês,Plantões equivalentes (12h),Valor Plantões,Consultas,Valor Consultas,Ambulatórios,Valor Ambulatórios,Cirurgias,Valor Cirurgias,Total\n';
     resumo.rows.forEach((row) => {
       const totalDaLinha = (Number(row.valorPlantoes) || 0) + (Number(row.valorConsultas) || 0)
         + (Number(row.valorAmbulatorios) || 0) + (Number(row.valorCirurgias) || 0);
@@ -211,6 +209,10 @@ export default function Relatorios() {
     link.download = `relatorio_${selectedMonth === 'all' ? 'todos-os-meses' : selectedMonth}.csv`;
     link.click();
   };
+
+  if (erroFinanceiroMensal) {
+    return <div className="p-6 space-y-3"><p role="alert" className="text-destructive">Não foi possível carregar os relatórios: {erroFinanceiroMensal.message}</p><Button onClick={() => recarregarFinanceiroMensal()}>Tentar novamente</Button></div>;
+  }
 
   if (!user || loadingShifts || loadingCirurgias || loadingConsultas || loadingFinanceiroMensal) {
     return (
@@ -251,7 +253,7 @@ export default function Relatorios() {
       />
 
       <RelatorioTotais
-        plantoes={{ quantidade: totaisDoMes.plantoes, valor: totaisDoMes.valorPlantoes }}
+        plantoes={{ quantidade: totaisDoMes.plantoes, registros: totaisDoMes.registrosPlantoes, seis: totaisDoMes.plantoes6h, doze: totaisDoMes.plantoes12h, valor: totaisDoMes.valorPlantoes }}
         consultas={{
           quantidade: totaisDoMes.consultas,
           valor: totaisDoMes.valorConsultas,

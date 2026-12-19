@@ -2,6 +2,7 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
 import { loadPricing, readDistinct, readPages, hospitalKey, normalizeName } from '../../shared/shiftPricing.ts';
 import { casarConsultas, linhaDoProcedimento, linhaDoPlantao, isoDate } from '../../shared/consultasProcedimentos.ts';
 import { summarizeShifts, financialViews, monthKeyOfDate } from '../../shared/shiftSummaries.ts';
+import { monthlyFinancialReport } from '../../shared/monthlyFinancialReport.ts';
 
 export default async function(req) {
   try {
@@ -119,7 +120,7 @@ export default async function(req) {
     }));
     const views = financialViews(summary);
     const availableMonths = Array.from(new Set(dates.items.map(monthKeyOfDate).filter(Boolean))).sort().reverse();
-    return Response.json({ summary: summaryDetalhado, ...views, availableMonths, doctorOptions: options(context.doctors, doctorNames.items, 'full_name', normalizeName), hospitalOptions: options(context.hospitals, hospitalNames.items, 'name', hospitalKey) });
+    return Response.json({ summary: summaryDetalhado, ...views, ...(allMonths ? { monthlyReport: monthlyFinancialReport(summary) } : {}), availableMonths, doctorOptions: options(context.doctors, doctorNames.items, 'full_name', normalizeName), hospitalOptions: options(context.hospitals, hospitalNames.items, 'name', hospitalKey) });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
   }
