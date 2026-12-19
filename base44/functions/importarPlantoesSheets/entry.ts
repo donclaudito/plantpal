@@ -208,6 +208,19 @@ function extrairPlantoes(linhas) {
         return;
       }
 
+      // Célula com turnos de 6h sem marca ("CLAUDIO 6H / LAVOISIER 6h"): o
+      // primeiro é o da manhã e o seguinte o da tarde, como nas abas que já
+      // escrevem "6H M" e "6H T". Assim o mesmo turno fica sempre com o mesmo
+      // nome e a mesma cor, seja qual for o ano da aba.
+      let semMarca = 0;
+      partes.forEach((parte) => {
+        if (parte.base === 'DIURNO' && parte.period === '6h' && parte.shift_type === 'Diurno') {
+          parte.shift_type = semMarca === 0 ? '6H MANHÃ' : '6H TARDE';
+          parte.prioridade = 2;
+          semMarca += 1;
+        }
+      });
+
       partes.forEach((parte) => {
         encontrados.push({
           date,

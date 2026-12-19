@@ -2,6 +2,7 @@ import React from 'react';
 import { Trash2, Check, Sun, Moon } from 'lucide-react';
 import { corDoPlantao } from '@/lib/corDoPlantao';
 import { chaveDoTipoPlantao } from '@/lib/tipoPlantao';
+import { normalizarNome } from '@/lib/shiftFilters';
 
 export function ordenarPlantoes(shifts = []) {
   return [...shifts].sort((a, b) => {
@@ -21,6 +22,12 @@ const iconeDoTurno = (shift) => {
 
 export function resumoPlantao(shift) {
   const periodo = shift.period === 'consultas' ? 'Consultas' : shift.period || '12h';
+  // O mesmo turno de 6h aparece com o mesmo nome, mesmo quando a escala escreve
+  // só "6H" (Diurno) numa aba e "6H MANHÃ" noutra.
+  if (String(shift.period || '').trim().toLowerCase() === '6h' && chaveDoTipoPlantao(shift.shift_type) === 'DIURNO') {
+    const tarde = normalizarNome(shift.shift_type).includes('TARDE');
+    return `${tarde ? '6H TARDE' : '6H MANHÃ'} • 6h`;
+  }
   return `${shift.shift_type || 'Plantão'} • ${periodo}`;
 }
 

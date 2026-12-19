@@ -13,8 +13,6 @@ const CORES = {
   noturno: { bg: 'bg-blue-200 dark:bg-blue-700/40', border: 'border-blue-500 dark:border-blue-400' },
   seisHorasManha: { bg: 'bg-teal-200 dark:bg-teal-700/40', border: 'border-teal-500 dark:border-teal-400' },
   seisHorasTarde: { bg: 'bg-orange-200 dark:bg-orange-600/40', border: 'border-orange-500 dark:border-orange-400' },
-  // Diurno de 6h tem cor própria, para não se confundir com o diurno de 12h.
-  diurnoSeisHoras: { bg: 'bg-lime-200 dark:bg-lime-700/40', border: 'border-lime-600 dark:border-lime-400' },
   diurno: { bg: 'bg-yellow-200 dark:bg-yellow-600/40', border: 'border-yellow-500 dark:border-yellow-400' },
   padrao: { bg: 'bg-slate-200 dark:bg-slate-600/40', border: 'border-slate-400 dark:border-slate-500' },
 };
@@ -43,8 +41,10 @@ const tipoDeCor = (shift) => {
   if (tipo.includes('NOTURN') || tipo.includes('NOITE')) return 'noturno';
   if (tipo.includes('TARDE')) return 'seisHorasTarde';
   if (tipo.includes('MANHA')) return 'seisHorasManha';
+  // Um turno de 6h é sempre o mesmo turno: tenha a planilha escrito "6H MANHÃ"
+  // ou apenas "6H", fica com a mesma cor de manhã.
   if (tipo.includes('DIURN') || tipo.includes('PARCIAL')) {
-    return periodo === '6H' ? 'diurnoSeisHoras' : 'diurno';
+    return periodo === '6H' ? 'seisHorasManha' : 'diurno';
   }
   return 'padrao';
 };
