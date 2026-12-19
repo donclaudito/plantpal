@@ -53,6 +53,8 @@ export default function Assistente() {
   const fimRef = useRef(null);
   const falaTimerRef = useRef(null);
   const faladoRef = useRef('');
+  const perguntaInicial = useRef(new URLSearchParams(window.location.search).get('pergunta') || '');
+  const perguntaEnviada = useRef(false);
 
   const voz = useVoz();
 
@@ -159,6 +161,36 @@ export default function Assistente() {
       return !atual;
     });
   };
+
+  // Pergunta vinda de outro módulo (?pergunta=...): envia uma única vez.
+  useEffect(() => {
+    if (!perguntaInicial.current || perguntaEnviada.current) return;
+    if (carregandoLista || enviando) return;
+    if (!conversaId) {
+      if (conversas.length > 0) return;
+      perguntaEnviada.current = true;
+      const textoInicial = perguntaInicial.current;
+      perguntaInicial.current = '';
+      (async () => {
+        try {
+          const nova = await criar();
+          setConversaId(nova.id);
+          setConversa(nova);
+          setMensagens([]);
+          await base44.agents.addMessage(nova, { role: 'user', content: textoInicial });
+        } catch (e) {
+          setErro(e.message || 'Não foi possível enviar a pergunta.');
+        }
+      })();
+      return;
+    }
+    if (carregandoConversa || !conversa) return;
+    perguntaEnviada.current = true;
+    const textoInicial = perguntaInicial.current;
+    perguntaInicial.current = '';
+    window.history.replaceState({}, '', window.location.pathname);
+    enviar(null, textoInicial);
+  }, [carregandoLista, conversas.length, conversaId, carregandoConversa, conversa, enviando]);
 
   useEffect(() => {
     const terminar = () => {

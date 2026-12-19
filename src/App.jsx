@@ -8,6 +8,7 @@ import PageNotFound from './lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import Assistente from '@/pages/Assistente';
+import Descontos from '@/pages/Descontos';
 
 const { Pages, Layout, mainPage } = pagesConfig;
 const mainPageKey = mainPage ?? Object.keys(Pages)[0];
@@ -64,6 +65,14 @@ const AuthenticatedApp = () => {
         element={
           <LayoutWrapper currentPageName="Assistente">
             <Assistente />
+          </LayoutWrapper>
+        }
+      />
+      <Route
+        path="/Descontos"
+        element={
+          <LayoutWrapper currentPageName="Descontos">
+            <Descontos />
           </LayoutWrapper>
         }
       />

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { createPageUrl } from '../utils';
-import { Calendar, DollarSign, FileText, BarChart, Users, Building, Settings, Stethoscope, UserPlus, Tag, MessageSquare } from 'lucide-react';
+import { Calendar, DollarSign, FileText, BarChart, Users, Building, Settings, Stethoscope, UserPlus, Tag, MessageSquare, Percent } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -57,6 +57,7 @@ export default function Home() {
     { name: 'Plantões', path: 'Shifts', icon: Calendar, description: 'Gerenciar plantões' },
     { name: 'Procedimentos', path: 'Procedimentos', icon: Stethoscope, description: 'Cirurgias e consultas' },
     { name: 'Finanças', path: 'Finance', icon: DollarSign, description: 'Controle financeiro' },
+    { name: 'Descontos', path: 'Descontos', icon: Percent, description: 'Descontos e tributos por registo' },
     { name: 'Depósitos', path: 'Deposits', icon: FileText, description: 'Histórico de depósitos' },
     { name: 'Relatórios', path: 'Relatorios', icon: BarChart, description: 'Análises e relatórios' },
     { name: 'Médicos', path: 'Doctors', icon: Users, description: 'Cadastro de médicos' },
