@@ -68,7 +68,7 @@ export default function Relatorios() {
   // A resposta aplica o mês à tabela e aos totais, mantendo as opções dos
   // filtros completas. A mesma resposta alimenta os cartões e o CSV.
   const { data: financeiroMensal, isPending: loadingFinanceiroMensal, error: erroFinanceiroMensal, refetch: recarregarFinanceiroMensal } = useQuery({
-    queryKey: ['finance', 'mensal', 'conferencia', 'periodo-aplicado-v2', user?.email, selectedDoctor, selectedHospital, selectedPeriod, selectedMonth],
+    queryKey: ['finance', 'mensal', 'conferencia', 'tabela-por-unidade-v3', user?.email, selectedDoctor, selectedHospital, selectedPeriod, selectedMonth],
     queryFn: () => pedirFinanceiro({
       allMonths: true,
       detailMonth: mesSelecionado ? selectedMonth : '',

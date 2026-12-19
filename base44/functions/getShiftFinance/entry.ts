@@ -1,5 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
-import { loadPricing, readDistinct, readPages, hospitalKey, normalizeName, appliesTo, hospitalMatch, resolveParties, shiftCategory, consultationFallbackValue, money } from '../../shared/shiftPricing.ts';
+import { loadPricing, readDistinct, readPages, hospitalKey, normalizeName, quoteShift } from '../../shared/shiftPricing.ts';
 import { casarConsultas, linhaDoProcedimento, linhaDoPlantao, isoDate } from '../../shared/consultasProcedimentos.ts';
 import { summarizeShifts, financialViews, monthKeyOfDate } from '../../shared/shiftSummaries.ts';
 import { monthlyFinancialReport } from '../../shared/monthlyFinancialReport.ts';
@@ -94,30 +94,15 @@ export default async function(req) {
     // Procedimentos faturados + plantões de consultas ainda sem procedimento,
     // para que nenhum período desapareça do relatório.
     const { pares, plantoesSemProcedimento, procedimentosSemPlantao } = casarConsultas(plantoesConsulta, consultas);
-    // Ambulatórios (SUS e Convênio): cada dia de atendimento vale as consultas
-    // realizadas nesse dia vezes o valor por consulta configurado para a unidade.
-    const valorPadraoDaConsulta = (doctorName, hospitalName, shiftType = '') => {
-      const categoria = shiftCategory({ shift_type: shiftType, hospital: hospitalName }, 'consultas');
-      if (!categoria.startsWith('AMBULATORIO')) return 0;
-      const parties = resolveParties(context, { doctor_name: doctorName, hospital: hospitalName });
-      const score = c => (c.doctor_id ? 2 : 0) + hospitalMatch(c, parties.hospitalId, parties.hospitalName, context) * 4;
-      const rate = context.rates
-        .filter(c => c.tipo_calculo === 'por_periodo' && appliesTo(c, parties.doctorId, parties.hospitalId, parties.hospitalName, context))
-        .sort((a, b) => score(b) - score(a) || String(b.updated_date).localeCompare(String(a.updated_date)))[0];
-      return consultationFallbackValue(rate);
-    };
-    // Ambulatórios: o dia vale as consultas atendidas vezes o valor unitário
-    // configurado para a unidade, substituindo o valor que venha no registo.
-    const comValorConfigurado = (linha) => {
-      const padrao = valorPadraoDaConsulta(linha.doctor_name, linha.hospital, linha.shift_type);
-      if (!padrao) return linha;
-      return { ...linha, valor_consulta: padrao, sum_value: money((Number(linha.quantidade_consultas) || 0) * padrao) };
-    };
+    // A mesma cotação da agenda define tabela, quantidade e descontos no relatório.
     const consultaRows = [
-      ...pares.map(({ shift, procedimento }) => linhaDoProcedimento(procedimento, shift, valorPadraoDaConsulta(shift.doctor_name, shift.hospital, shift.shift_type))),
-      ...procedimentosSemPlantao.map(procedimento => linhaDoProcedimento(procedimento, null, valorPadraoDaConsulta(procedimento.doctor_name, procedimento.hospital_name))),
-      ...plantoesSemProcedimento.map(shift => linhaDoPlantao(shift, valorPadraoDaConsulta(shift.doctor_name, shift.hospital, shift.shift_type))),
-    ].map(comValorConfigurado);
+      ...pares.map(({ shift, procedimento }) => linhaDoProcedimento(procedimento, shift)),
+      ...procedimentosSemPlantao.map(procedimento => linhaDoProcedimento(procedimento)),
+      ...plantoesSemProcedimento.map(shift => linhaDoPlantao(shift)),
+    ].map(linha => {
+      const quote = quoteShift(context, linha, true);
+      return { ...linha, valor_consulta: quote.unitValue, sum_value: quote.baseValue };
+    });
     const linhasPlantoes = allMonths
       ? plantoesCompletos.map(shift => ({ ...shift, count: 1, sum_value: Number(shift.value) || 0 }))
       : [...estimated.rows, ...actual.rows.map(row => ({ ...row, period: row.period || 'consultas', usar_valor_informado: true }))];

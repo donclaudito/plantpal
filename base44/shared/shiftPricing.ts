@@ -97,16 +97,13 @@ export function resolveParties(context, shift) {
 export const AMBULATORIO_GROUP = 'AMBULATORIO';
 export const hospitalGroup = (value) => (normalizeName(value).includes('AMBUL') ? AMBULATORIO_GROUP : normalizeName(value));
 
-// A tabela de valores do Ambulatório SUS (por consulta, manhã/tarde) vale para
-// qualquer unidade de ambulatório, incluindo o AMBULATORIO CONVENIO.
-// 3 = mesma unidade, 1 = outra unidade do mesmo grupo de ambulatório, 0 = não aplica.
+// SUS e Convênio têm tabelas e descontos próprios. Uma configuração sem
+// hospital é global; uma configuração de outra unidade nunca se aplica.
 export const hospitalMatch = (config, hospitalId, hospitalName = '', context = null) => {
   if (!config.hospital_id) return 0;
   if (config.hospital_id === hospitalId) return 3;
-  const group = hospitalGroup(hospitalName);
-  if (group !== AMBULATORIO_GROUP) return 0;
   const configHospital = context?.hospitals?.find(h => h.id === config.hospital_id);
-  return hospitalGroup(configHospital?.name) === group ? 1 : 0;
+  return configHospital && hospitalName && hospitalKey(configHospital.name) === hospitalKey(hospitalName) ? 3 : 0;
 };
 
 export const appliesTo = (config, doctorId, hospitalId, hospitalName = '', context = null) => {
@@ -166,10 +163,12 @@ export function quoteShift(context, shift, porDia = false) {
   // Ambulatórios (SUS e Convênio): o dia vale sempre as consultas atendidas
   // vezes o valor unitário configurado para a unidade, mesmo que o registo
   // traga outro valor.
-  const valorConfigurado = shiftCategory(shift, shift.period).startsWith('AMBULATORIO') ? consultationFallbackValue(rate) : 0;
+  const ambulatorio = shiftCategory(shift, shift.period).startsWith('AMBULATORIO');
+  const valorConfigurado = ambulatorio ? consultationUnitValue(rate, shift) || consultationFallbackValue(rate) : 0;
   const unitValue = porConsulta ? valorConfigurado || money(shift.valor_consulta) || consultationUnitValue(rate, shift) || (porDia ? consultationFallbackValue(rate) : 0) : 0;
   const consultationsBase = quantity > 0 && unitValue > 0 ? money(quantity * unitValue) : 0;
-  const baseValue = manual ? money(shift.valor_bruto_informado) : porDia && diaDeConsultas ? consultationsBase : consultationsBase > 0 ? consultationsBase : rate ? periodValue(rate, shift.period) : money(shift.value);
+  // Um bruto antigo informado não pode substituir quantidade × tabela da unidade.
+  const baseValue = ambulatorio && porConsulta ? consultationsBase : manual ? money(shift.valor_bruto_informado) : porDia && diaDeConsultas ? consultationsBase : consultationsBase > 0 ? consultationsBase : rate ? periodValue(rate, shift.period) : money(shift.value);
   const details = rate || manual ? context.discounts.filter(d => d.tipo_desconto === 'percentual' && appliesTo(d, parties.doctorId, parties.hospitalId, parties.hospitalName, context)).map(d => ({ descricao: d.descricao, tipo: d.tipo_desconto, valor_config: d.valor_desconto, valor_calculado: money(baseValue * d.valor_desconto / 100) })) : [];
   const discountValue = money(details.reduce((total, d) => total + d.valor_calculado, 0));
   return { ...parties, configured: !!rate, manual, billingMode: rate?.tipo_calculo || 'por_plantao', configurationId: rate?.id || null, estimatedBaseValue: rate ? periodValue(rate, shift.period) : 0, baseValue, discountValue, value: money(Math.max(0, baseValue - discountValue)), details, consultations, quantity, unitValue, consultationPeriod: consultationPeriod(shift) };

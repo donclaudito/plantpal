@@ -52,8 +52,9 @@ export default function ShiftModal({ isOpen, onClose, onSave, onSaveProcedure, d
 
   useEffect(() => {
     if (!isOpen || !byConsultations || valorConsultaPeriodo <= 0) return;
-    setValorConsulta(anterior => (anterior === '' ? String(valorConsultaPeriodo) : anterior));
-  }, [isOpen, byConsultations, valorConsultaPeriodo]);
+    const ambulatorio = formData.unit.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().includes('AMBULATORIO');
+    setValorConsulta(anterior => (ambulatorio || anterior === '' ? String(valorConsultaPeriodo) : anterior));
+  }, [isOpen, byConsultations, valorConsultaPeriodo, formData.unit]);
   const isSurgery = !editingShift && isSurgeryHospital(formData.unit);
   const shiftValue = quote?.configured || quote?.manual ? quote.value : Number(formData.value) || 0;
   const { data: cirurgiaQuote } = useShiftQuote({
@@ -207,9 +208,9 @@ export default function ShiftModal({ isOpen, onClose, onSave, onSaveProcedure, d
       shift_type: formData.type,
       period: byConsultations ? 'consultas' : tipoSeisHoras(formData.type) ? '6h' : formData.period,
       usar_valor_informado: grossValue !== null,
-      valor_bruto_informado: grossValue ?? 0,
+      valor_bruto_informado: byConsultations ? quote?.baseValue ?? grossValue ?? 0 : grossValue ?? 0,
       quantidade_consultas: byConsultations ? (Number.isFinite(quantidade) ? quantidade : 0) : 0,
-      valor_consulta: byConsultations ? (Number.isFinite(unitario) ? unitario : 0) : 0,
+      valor_consulta: byConsultations ? quote?.unitValue ?? (Number.isFinite(unitario) ? unitario : 0) : 0,
       value: shiftValue,
       status: formData.paid ? 'Pago' : 'Realizado'
     });

@@ -75,7 +75,7 @@ export default function Shifts() {
   }, [userError, isLoadingUser]);
 
   const { data: shifts = [] } = useQuery({
-    queryKey: ['shifts', user?.email],
+    queryKey: ['shifts', user?.email, 'origem-por-ano-v2'],
     queryFn: async () => {
       const fetchedShifts = await base44.entities.Shift.list('-date');
       console.log('Shifts fetched for user:', user?.email, fetchedShifts);

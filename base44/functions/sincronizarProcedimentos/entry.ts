@@ -1,6 +1,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
-import { readPages, normalizeName, hospitalKey } from '../../shared/shiftPricing.ts';
+import { readPages, normalizeName, hospitalKey, loadPricing, shiftCategory } from '../../shared/shiftPricing.ts';
 import { casarConsultas, momentoDoRegisto } from '../../shared/consultasProcedimentos.ts';
+import reconcileConsultationValues from '../../shared/reconcileConsultationValues.ts';
 
 const mesmoValor = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.005;
 
@@ -11,8 +12,8 @@ export default async function(req) {
     if (!user) return Response.json({ error: 'Acesso não autorizado.' }, { status: 401 });
     if (user.role !== 'admin') return Response.json({ error: 'Acesso restrito ao financeiro.' }, { status: 403 });
 
-    const { year, month, doctor = 'all', hospital = 'all' } = await req.json().catch(() => ({}));
-    if (!Number.isInteger(year) || year < 2000 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12 || [doctor, hospital].some(v => typeof v !== 'string' || v.length > 200)) {
+    const { year, month, doctor = 'all', hospital = 'all', dryRun = false } = await req.json().catch(() => ({}));
+    if (typeof dryRun !== 'boolean' || !Number.isInteger(year) || year < 2000 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12 || [doctor, hospital].some(v => typeof v !== 'string' || v.length > 200)) {
       return Response.json({ error: 'Filtros inválidos.' }, { status: 400 });
     }
 
@@ -22,12 +23,12 @@ export default async function(req) {
     const janelaPlantao = { $or: [{ date: { $gte: start, $lte: end } }, { date: { $regex: `^[0-9]{2}/${mm}/${year}$` } }] };
     const janelaProcedimento = { $or: [{ data: { $gte: start, $lte: end } }, { data: { $regex: `^[0-9]{2}/${mm}/${year}$` } }] };
 
-    const [shifts, procedimentos, doctors, hospitals] = await Promise.all([
+    const [shifts, procedimentos, context] = await Promise.all([
       readPages(client.entities.Shift, { $and: [{ period: 'consultas' }, janelaPlantao] }),
       readPages(client.entities.Procedimento, { $and: [{ tipo: 'Consulta' }, janelaProcedimento] }),
-      readPages(client.entities.Doctor, {}, 'full_name'),
-      readPages(client.entities.Hospital, {}, 'name'),
+      loadPricing(client),
     ]);
+    const { doctors, hospitals } = context;
 
     const doctorName = doctor === 'all' ? null : doctors.find(d => d.id === doctor)?.full_name || doctor;
     const hospitalName = hospital === 'all' ? null : hospitals.find(h => h.id === hospital)?.name || hospital;
@@ -41,9 +42,14 @@ export default async function(req) {
     // consulta são o mesmo atendimento, por isso nunca se cria um segundo.
     const { pares } = casarConsultas(plantoes, consultas);
 
+    const { shiftUpdates, procedureUpdates } = reconcileConsultationValues(context, plantoes, consultas);
+    if (dryRun) return Response.json({ dryRun: true, shiftUpdates, procedureUpdates, plantoes: plantoes.length, procedimentos: consultas.length });
     const tarefas = [];
+    if (shiftUpdates.length) tarefas.push({ run: () => client.entities.Shift.bulkUpdate(shiftUpdates), count: shiftUpdates.length });
+    if (procedureUpdates.length) tarefas.push({ run: () => client.entities.Procedimento.bulkUpdate(procedureUpdates), count: procedureUpdates.length });
 
     for (const { shift, procedimento } of pares) {
+      if (shift.status === 'Pago' || shiftCategory(shift, 'consultas').startsWith('AMBULATORIO')) continue;
       const quantidade = Number(shift.quantidade_consultas) || 0;
       const valor = Number(shift.valor_consulta) || 0;
       const quantidadeProcedimento = Number(procedimento.quantidade) || 0;
@@ -77,9 +83,10 @@ export default async function(req) {
     for (let i = 0; i < tarefas.length; i += 6) {
       const lote = tarefas.slice(i, i + 6);
       const resultados = await Promise.allSettled(lote.map(tarefa => tarefa.run()));
-      resultados.forEach((resultado) => {
-        if (resultado.status === 'rejected') { falhas += 1; return; }
-        atualizados += 1;
+      resultados.forEach((resultado, index) => {
+        const count = lote[index].count || 1;
+        if (resultado.status === 'rejected') { falhas += count; return; }
+        atualizados += count;
       });
     }
 

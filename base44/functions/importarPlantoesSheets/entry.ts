@@ -3,6 +3,8 @@ import { loadPricing, quoteShift, readPages, normalizeName, hospitalKey } from '
 
 // Cada mês tem a própria aba. Nunca usar a aba de janeiro para atualizar outro mês.
 const SHEET_URL = 'https://docs.google.com/spreadsheets/d/1WtB8B7Lg9u1R8cJ_rHVKegJQ5emQ-9Sn/export?format=csv';
+// A publicação original conserva a escala de 2026; o documento editável já é de 2027.
+const SHEET_2026 = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSSMUi8NwiPta8Au6fINivc4XmQKQJ_P_u7G-LPzOlA05JO_jYxjSZAxhZa0KvnSg/pub?single=true&output=csv';
 const ABAS_POR_MES = {
   1: '2067775749', 2: '1249659494', 3: '1950707440', 4: '1577429902',
   5: '880845522', 6: '1473825492', 7: '637076602', 8: '534468344',
@@ -89,7 +91,7 @@ const tipoDaLinha = (rotulo) => {
 };
 
 // Marcador de carga horária dentro da célula: "6H", "12h", "6H M", "6H T", "6H MANHA".
-const MARCA_HORAS = /\b(6|12)\s*h\s*(m|t|manha|tarde)?\b/i;
+const MARCA_HORAS = /(6|12)\s*h\s*(manha|tarde|m|t)?\b/i;
 
 // A célula pode trazer vários profissionais separados por "/" ou apenas pela carga
 // horária, como "HONORIO 6h LAVOISIER 6H". Cada pedaço fica com o seu nome e horas.
@@ -255,7 +257,8 @@ export default async function (req) {
     if (!user) return Response.json({ error: 'Sessão inválida.' }, { status: 401 });
     if (user.role !== 'admin') return Response.json({ error: 'Apenas administradores podem importar plantões.' }, { status: 403 });
 
-    const { hospital, mes } = await req.json().catch(() => ({}));
+    const { hospital, mes, dryRun = false } = await req.json().catch(() => ({}));
+    if (typeof dryRun !== 'boolean') return Response.json({ error: 'Prévia inválida.' }, { status: 400 });
     if (typeof hospital !== 'string' || !hospital.trim() || hospital.length > 200) {
       return Response.json({ error: 'Indique o hospital dos plantões.' }, { status: 400 });
     }
@@ -266,7 +269,8 @@ export default async function (req) {
       return Response.json({ error: 'Indique o mês no formato AAAA-MM.' }, { status: 400 });
     }
     const numeroMes = Number(mesSolicitado.slice(5));
-    const url = `${SHEET_URL}&gid=${ABAS_POR_MES[numeroMes]}`;
+    const origem = mesSolicitado.startsWith('2026-') ? SHEET_2026 : SHEET_URL;
+    const url = `${origem}&gid=${ABAS_POR_MES[numeroMes]}`;
     const resposta = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
     if (!resposta.ok) return Response.json({ error: `Não foi possível ler a planilha (${resposta.status}).` }, { status: 502 });
 
@@ -285,8 +289,7 @@ export default async function (req) {
     }
 
     const contexto = await loadPricing(base44);
-    const hospitalNome = contexto.hospitals.find((h) => hospitalKey(h.name) === hospitalKey(hospital))?.name
-      || contexto.hospitals.find((h) => hospitalKey(h.name) === 'CSSM')?.name;
+    const hospitalNome = contexto.hospitals.find((h) => hospitalKey(h.name) === hospitalKey(hospital))?.name;
     if (!hospitalNome) return Response.json({ error: 'Hospital não encontrado.' }, { status: 400 });
 
     const acharMedico = (nome) => {
@@ -360,7 +363,9 @@ export default async function (req) {
 
       const mudancas = {};
       if (daPlanilha(principal)) {
-        const cotacao = quoteShift(contexto, { ...registro, usar_valor_informado: false });
+        const cotacao = quoteShift(contexto, { ...principal, ...registro });
+        if (principal.doctor_id !== registro.doctor_id) mudancas.doctor_id = registro.doctor_id;
+        if (principal.doctor_name !== registro.doctor_name) mudancas.doctor_name = registro.doctor_name;
         if (normalizeName(principal.shift_type) !== normalizeName(plantao.shift_type)) mudancas.shift_type = plantao.shift_type;
         if (principal.period !== plantao.period) mudancas.period = plantao.period;
         if (principal.value !== cotacao.value) mudancas.value = cotacao.value;
@@ -374,13 +379,6 @@ export default async function (req) {
       }
       atualizacoes.push({ id: principal.id, ...mudancas });
       atualizados += 1;
-    }
-
-    for (let i = 0; i < novos.length; i += 100) {
-      await base44.entities.Shift.bulkCreate(novos.slice(i, i + 100));
-    }
-    for (let i = 0; i < atualizacoes.length; i += 100) {
-      await base44.entities.Shift.bulkUpdate(atualizacoes.slice(i, i + 100));
     }
 
     // Mantém a lista fiel à planilha: apaga apenas importações anteriores que saíram
@@ -398,6 +396,19 @@ export default async function (req) {
     }
 
     const idsApagar = [...new Set(aApagar)];
+    if (dryRun) return Response.json({
+      dryRun: true, hospital: hospitalNome, meses, origem: url,
+      encontrados: plantoes.length, criados: novos.length, atualizados,
+      removidos: idsApagar.length, ignorados, semMedico: [...semMedico],
+      naoReconhecidos, alteracoes: atualizacoes,
+      novos: novos.map(({ date, doctor_name, shift_type, period, value }) => ({ date, doctor_name, shift_type, period, value })),
+    });
+    for (let i = 0; i < novos.length; i += 100) {
+      await base44.entities.Shift.bulkCreate(novos.slice(i, i + 100));
+    }
+    for (let i = 0; i < atualizacoes.length; i += 100) {
+      await base44.entities.Shift.bulkUpdate(atualizacoes.slice(i, i + 100));
+    }
     if (idsApagar.length) {
       await base44.entities.Shift.deleteMany({ id: { $in: idsApagar } });
     }

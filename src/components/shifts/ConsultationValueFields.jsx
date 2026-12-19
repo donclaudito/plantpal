@@ -6,7 +6,8 @@ const brl = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'curr
 
 export default function ConsultationValueFields({ quote, quantidade, valorConsulta, onChangeQuantidade, onChangeValorConsulta }) {
   const qtd = Number(quantidade);
-  const unitario = Number(valorConsulta);
+  const usaTabela = quote?.configured && Number(quote?.unitValue) > 0 && String(quote?.hospitalName || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().includes('AMBULATORIO');
+  const unitario = Number(usaTabela ? quote.unitValue : valorConsulta);
   const preenchido = quantidade !== '' && valorConsulta !== '' && Number.isFinite(qtd) && Number.isFinite(unitario);
   const bruto = preenchido ? Math.round(qtd * unitario * 100) / 100 : 0;
   const periodo = quote?.consultationPeriod === 'manha' ? 'manhã' : quote?.consultationPeriod === 'tarde' ? 'tarde' : null;
@@ -26,7 +27,7 @@ export default function ConsultationValueFields({ quote, quantidade, valorConsul
       </div>
       <div className="space-y-1">
         <Label htmlFor="consulta-valor">Valor por consulta{periodo ? ` (${periodo})` : ''} (R$)</Label>
-        <Input id="consulta-valor" type="number" min="0" max="100000" step="0.01" placeholder="0,00" value={valorConsulta} onChange={e => onChangeValorConsulta(e.target.value)} />
+        <Input id="consulta-valor" type="number" min="0" max="100000" step="0.01" placeholder="0,00" value={usaTabela ? quote.unitValue : valorConsulta} disabled={usaTabela} onChange={e => onChangeValorConsulta(e.target.value)} />
       </div>
     </div>
     <p className="text-sm font-semibold text-foreground">{preenchido ? `${qtd} × ${brl(unitario)} = ${brl(bruto)}` : 'Preencha quantidade e valor por consulta para calcular o valor do período.'}</p>

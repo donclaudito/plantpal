@@ -37,7 +37,7 @@ export default function Finance() {
   };
 
   const { data: report, isPending: isLoadingReport, error: reportError, refetch } = useQuery({
-    queryKey: ['finance', user?.email, filterYear, filters.month, filterDoctor, filterHospital, filterPeriod, 'conferencia'],
+    queryKey: ['finance', user?.email, filterYear, filters.month, filterDoctor, filterHospital, filterPeriod, 'tabela-por-unidade-v3'],
     queryFn: async () => {
       const response = await base44.functions.invoke('getShiftFinance', {
         year: filterYear, month: filterMonth + 1,
@@ -68,6 +68,8 @@ export default function Finance() {
       const { atualizados = 0 } = response.data || {};
       showToast(`${atualizados} valor(es) sincronizado(s) entre a agenda e os procedimentos.`);
       queryClient.invalidateQueries({ queryKey: ['procedimentos'] });
+      queryClient.invalidateQueries({ queryKey: ['shifts'] });
+      queryClient.invalidateQueries({ queryKey: ['consultas'] });
       await queryClient.invalidateQueries({ queryKey: ['finance'] });
     } catch (error) {
       showToast(error.message || 'Não foi possível sincronizar os procedimentos.', 'error');

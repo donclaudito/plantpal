@@ -42,7 +42,7 @@ const mesmoAtendimento = (a, b) => {
 };
 
 // Registos repetidos do mesmo atendimento (médico, hospital e data) ficam num só:
-// prevalece o que tem valores preenchidos e, entre iguais, o mais recente.
+// prevalece o preenchido mais recente, nunca o de maior valor antigo.
 export function deduplicarConsultas(procedimentos = []) {
   const grupos = new Map();
   for (const procedimento of procedimentos) {
@@ -52,8 +52,9 @@ export function deduplicarConsultas(procedimentos = []) {
   }
   const unicos = [];
   for (const grupo of grupos.values()) {
+    const preenchido = p => (Number(p.quantidade) || 0) > 0 || totalProcedimento(p) > 0;
     const ordenado = [...grupo].sort((a, b) =>
-      totalProcedimento(b) - totalProcedimento(a) || momentoDoRegisto(b) - momentoDoRegisto(a));
+      Number(preenchido(b)) - Number(preenchido(a)) || momentoDoRegisto(b) - momentoDoRegisto(a));
     const mantidos = [];
     for (const procedimento of ordenado) {
       if (mantidos.some(mantido => mesmoAtendimento(mantido, procedimento))) continue;
@@ -109,11 +110,13 @@ export function casarConsultas(shifts = [], procedimentos = []) {
   };
 }
 
-// O procedimento manda nos valores; se estiver a zeros, aproveita o que o plantão
-// tem e, por fim, o valor por consulta configurado para a unidade (ambulatório).
+// Entre agenda e procedimento, usa o atendimento preenchido mais recente.
+// A cotação aplica depois o valor configurado para a própria unidade.
 export const linhaDoProcedimento = (procedimento, shift = null, valorPadrao = 0) => {
-  const quantidade = Number(procedimento.quantidade) || Number(shift?.quantidade_consultas) || 0;
-  const valor = Number(procedimento.valor) || Number(shift?.valor_consulta) || Number(valorPadrao) || 0;
+  const usarPlantao = shift && momentoDoRegisto(shift) > momentoDoRegisto(procedimento)
+    && Number.isFinite(shift.quantidade_consultas);
+  const quantidade = usarPlantao ? Math.max(0, Number(shift.quantidade_consultas)) : Math.max(0, Number(procedimento.quantidade) || 0);
+  const valor = Number(usarPlantao ? shift.valor_consulta : procedimento.valor) || Number(shift?.valor_consulta) || Number(valorPadrao) || 0;
   return {
     doctor_name: procedimento.doctor_name || shift?.doctor_name,
     hospital: procedimento.hospital_name || shift?.hospital,
