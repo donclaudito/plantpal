@@ -87,11 +87,21 @@ export default function Relatorios() {
 
   const mesSelecionado = selectedMonth !== 'all';
 
+  // O erro do servidor traz o motivo real; sem isto a página mostrava apenas
+  // "Request failed with status code 500".
+  const pedirFinanceiro = async (payload) => {
+    try {
+      return (await base44.functions.invoke('getShiftFinance', payload)).data;
+    } catch (erro) {
+      throw new Error(erro?.response?.data?.error || erro.message);
+    }
+  };
+
   const { data: financialData, isPending: loadingFinance, error: financeError, refetch: reloadFinance } = useQuery({
     queryKey: ['finance', user?.email, filters.year, filters.month, selectedDoctor, selectedHospital, selectedPeriod, 'conferencia'],
-    queryFn: async () => {
+    queryFn: () => {
       const [year, month] = selectedMonth.split('-').map(Number);
-      return (await base44.functions.invoke('getShiftFinance', { year, month, doctor: selectedDoctor, hospital: selectedHospital, period: selectedPeriod })).data;
+      return pedirFinanceiro({ year, month, doctor: selectedDoctor, hospital: selectedHospital, period: selectedPeriod });
     },
     enabled: !!user && mesSelecionado,
   });
@@ -102,14 +112,12 @@ export default function Relatorios() {
   // é daqui que saem os valores de cada mês no relatório.
   const { data: financeiroMensal, isPending: loadingFinanceiroMensal, error: erroFinanceiroMensal, refetch: recarregarFinanceiroMensal } = useQuery({
     queryKey: ['finance', 'mensal', 'conferencia', user?.email, selectedDoctor, selectedHospital, selectedPeriod],
-    queryFn: async () => (
-      await base44.functions.invoke('getShiftFinance', {
-        allMonths: true,
-        doctor: selectedDoctor,
-        hospital: selectedHospital,
-        period: selectedPeriod,
-      })
-    ).data,
+    queryFn: () => pedirFinanceiro({
+      allMonths: true,
+      doctor: selectedDoctor,
+      hospital: selectedHospital,
+      period: selectedPeriod,
+    }),
     enabled: !!user,
   });
 
@@ -223,7 +231,8 @@ export default function Relatorios() {
   };
 
   if (erroFinanceiroMensal) {
-    return <div className="p-6 space-y-3"><p role="alert" className="text-destructive">Não foi possível carregar os relatórios: {erroFinanceiroMensal.message}</p><Button onClick={() => recarregarFinanceiroMensal()}>Tentar novamente</Button></div>;
+    const repetir = () => { recarregarFinanceiroMensal(); if (mesSelecionado) reloadFinance(); };
+    return <div className="p-6 space-y-3"><p role="alert" className="text-destructive">Não foi possível carregar os relatórios: {erroFinanceiroMensal.message}</p><Button onClick={repetir}>Tentar novamente</Button></div>;
   }
 
   if (!user || loadingShifts || loadingCirurgias || loadingConsultas || loadingFinanceiroMensal) {
