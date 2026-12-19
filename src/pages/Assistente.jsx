@@ -18,7 +18,12 @@ import compartilharResposta from '@/lib/compartilharResposta';
 const SUGESTOES = [
   'Quantos plantões tenho este mês?',
   'Quem está comigo no próximo plantão?',
-  'Qual o meu histórico de cirurgias?',
+  'Qual é o valor dos meus plantões este mês?',
+  'Quanto faturei com procedimentos neste mês?',
+  'Qual foi meu faturamento no mês passado?',
+  'Quais procedimentos realizei neste período?',
+  'Como meu faturamento se compara ao mês anterior?',
+  'Qual é meu histórico de cirurgias?',
 ];
 
 const ecraPequeno = () => typeof window !== 'undefined' && window.innerWidth < 1024;
