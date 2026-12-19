@@ -1,5 +1,5 @@
 import React from 'react';
-import { Trash2, Check } from 'lucide-react';
+import { Trash2, Check, Sun, Moon } from 'lucide-react';
 import { corDoPlantao } from '@/lib/corDoPlantao';
 import { chaveDoTipoPlantao } from '@/lib/tipoPlantao';
 
@@ -10,6 +10,14 @@ export function ordenarPlantoes(shifts = []) {
     return bDiurno - aDiurno;
   });
 }
+
+// Sol para os plantões de dia e meia-lua para os da noite.
+const iconeDoTurno = (shift) => {
+  const chave = chaveDoTipoPlantao(shift?.shift_type);
+  if (chave === 'DIURNO') return { Icone: Sun, cor: 'text-amber-600 dark:text-amber-300' };
+  if (chave === 'NOTURNO') return { Icone: Moon, cor: 'text-indigo-700 dark:text-indigo-300' };
+  return null;
+};
 
 export function resumoPlantao(shift) {
   const periodo = shift.period === 'consultas' ? 'Consultas' : shift.period || '12h';
@@ -28,6 +36,8 @@ export default function CalendarShiftCard({
 }) {
   const isPaid = shift.status === 'Pago';
   const color = corDoPlantao(shift);
+  const turno = iconeDoTurno(shift);
+  const IconeTurno = turno?.Icone;
 
   return (
     <div
@@ -43,8 +53,13 @@ export default function CalendarShiftCard({
         isSelected ? 'ring-2 ring-blue-600 dark:ring-blue-400' : ''
       }`}
     >
-      <div className="font-black text-slate-800 dark:text-slate-200 truncate uppercase tracking-wide text-[10px]">
-        {shift.doctor_name}
+      <div className="flex items-center justify-between gap-1">
+        <div className="font-black text-slate-800 dark:text-slate-200 truncate uppercase tracking-wide text-[10px]">
+          {shift.doctor_name}
+        </div>
+        {IconeTurno && (
+          <IconeTurno size={11} strokeWidth={2.5} className={`flex-shrink-0 ${turno.cor}`} />
+        )}
       </div>
       <div className={`text-slate-600 dark:text-slate-400 truncate mt-0.5 ${compact ? 'text-[9px]' : 'text-[11px]'}`}>
         {shift.hospital}
