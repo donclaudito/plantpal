@@ -293,46 +293,52 @@ export default function Shifts() {
     setCurrentYear(new Date().getFullYear());
   };
 
+  // Filtros comuns aos dias do mês e à prévia do mês seguinte. A semana só se
+  // aplica ao mês em exibição, por isso fica de fora da prévia.
+  const passaFiltros = (s, comSemana = true) => {
+    if (!s.date) return false;
+
+    const dateParts = s.date.split('-').map(Number);
+    if (dateParts.length < 2) return false;
+
+    const normalizedFilterDoctor = filterDoctor === 'TODOS' ? 'TODOS' : filterDoctor.trim().toUpperCase();
+    const normalizedDoctorName = (s.doctor_name || '').trim().toUpperCase();
+    const matchDoctor = normalizedFilterDoctor === 'TODOS' || normalizedDoctorName === normalizedFilterDoctor;
+
+    const matchSpecialty = filterSpecialty === 'TODAS' || (s.specialty || '').toUpperCase() === filterSpecialty.toUpperCase();
+
+    const normalizedFilterHospital = filterHospital === 'TODOS' ? 'TODOS' : normalizarHospital(filterHospital);
+    const normalizedHospital = normalizarHospital(s.hospital);
+    const matchHospital = normalizedFilterHospital === 'TODOS' || normalizedHospital === normalizedFilterHospital;
+
+    let matchWeek = true;
+    if (comSemana && filterWeek !== 'TODAS') {
+      const weekNum = parseInt(filterWeek);
+      const [, , day] = dateParts;
+      const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay();
+      const adjustedFirstDay = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1;
+      const weekOfMonth = Math.ceil((day + adjustedFirstDay) / 7);
+      matchWeek = weekOfMonth === weekNum;
+    }
+
+    const duracao = (s.period || '12h').trim().toLowerCase();
+    const matchDuracao = filterDuracao === 'TODAS' || duracao === filterDuracao;
+
+    const matchTipo = filterTipo === 'TODOS' || normalizarNome(s.shift_type) === normalizarNome(filterTipo);
+
+    const textoPagamento = normalizarNome(`${s.hospital || ''} ${s.shift_type || ''}`);
+    const matchPagamento = filterPagamento === 'TODOS'
+      || (filterPagamento === 'SUS' ? textoPagamento.includes('SUS') : textoPagamento.includes('CONVENIO'));
+
+    return matchDoctor && matchSpecialty && matchWeek && matchHospital && matchDuracao && matchTipo && matchPagamento;
+  };
+
   const filteredShifts = useMemo(() => {
     return shifts.filter(s => {
       if (!s.date) return false;
-      
-      const dateParts = s.date.split('-').map(Number);
-      if (dateParts.length < 2) return false;
-      
-      const [year, month] = dateParts;
+      const [year, month] = s.date.split('-').map(Number);
       const matchMonth = month === currentMonth + 1 && year === currentYear;
-
-      const normalizedFilterDoctor = filterDoctor === 'TODOS' ? 'TODOS' : filterDoctor.trim().toUpperCase();
-      const normalizedDoctorName = (s.doctor_name || '').trim().toUpperCase();
-      const matchDoctor = normalizedFilterDoctor === 'TODOS' || normalizedDoctorName === normalizedFilterDoctor;
-
-      const matchSpecialty = filterSpecialty === 'TODAS' || (s.specialty || '').toUpperCase() === filterSpecialty.toUpperCase();
-
-      const normalizedFilterHospital = filterHospital === 'TODOS' ? 'TODOS' : normalizarHospital(filterHospital);
-      const normalizedHospital = normalizarHospital(s.hospital);
-      const matchHospital = normalizedFilterHospital === 'TODOS' || normalizedHospital === normalizedFilterHospital;
-
-      let matchWeek = true;
-      if (filterWeek !== 'TODAS') {
-        const weekNum = parseInt(filterWeek);
-        const [, , day] = s.date.split('-').map(Number);
-        const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay();
-        const adjustedFirstDay = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1;
-        const weekOfMonth = Math.ceil((day + adjustedFirstDay) / 7);
-        matchWeek = weekOfMonth === weekNum;
-      }
-
-      const duracao = (s.period || '12h').trim().toLowerCase();
-      const matchDuracao = filterDuracao === 'TODAS' || duracao === filterDuracao;
-
-      const matchTipo = filterTipo === 'TODOS' || normalizarNome(s.shift_type) === normalizarNome(filterTipo);
-
-      const textoPagamento = normalizarNome(`${s.hospital || ''} ${s.shift_type || ''}`);
-      const matchPagamento = filterPagamento === 'TODOS'
-        || (filterPagamento === 'SUS' ? textoPagamento.includes('SUS') : textoPagamento.includes('CONVENIO'));
-
-      return matchMonth && matchDoctor && matchSpecialty && matchWeek && matchHospital && matchDuracao && matchTipo && matchPagamento;
+      return matchMonth && passaFiltros(s);
     }).sort((a, b) => b.date.localeCompare(a.date));
   }, [shifts, currentMonth, currentYear, filterDoctor, filterSpecialty, filterWeek, filterHospital, filterDuracao, filterTipo, filterPagamento]);
 
@@ -370,8 +376,27 @@ export default function Shifts() {
       days.push({ day: i, date: dateStr, shifts: dayShifts });
     }
 
+    // Prévia do mês seguinte: completa a última semana com os primeiros dias do
+    // mês seguinte, para ver logo se há plantão sem mudar de mês.
+    const proximo = new Date(currentYear, currentMonth + 1, 1);
+    const proximoAno = proximo.getFullYear();
+    const proximoMes = proximo.getMonth() + 1;
+    const diasNoProximo = new Date(proximoAno, proximoMes, 0).getDate();
+    let diaProximo = 1;
+
+    while (days.length % 7 !== 0 && diaProximo <= diasNoProximo) {
+      const dateStr = `${proximoAno}-${String(proximoMes).padStart(2, '0')}-${String(diaProximo).padStart(2, '0')}`;
+      days.push({
+        day: diaProximo,
+        date: dateStr,
+        preview: true,
+        shifts: shifts.filter(s => s.date === dateStr && passaFiltros(s, false)),
+      });
+      diaProximo += 1;
+    }
+
     return days;
-  }, [currentMonth, currentYear, filteredShifts]);
+  }, [currentMonth, currentYear, filteredShifts, shifts, filterDoctor, filterSpecialty, filterHospital, filterDuracao, filterTipo, filterPagamento]);
 
   const handleDayClick = (date) => {
     if (sincronizando) {

@@ -93,36 +93,45 @@ export default function CalendarView({
           {calendarDays.map((dayData, idx) => {
             const isToday = dayData.date === todayStr;
             const isEmpty = !dayData.day;
+            const isPreview = Boolean(dayData.preview);
             const hasAgenda = dayData.shifts.length > 0 || (surgeriesByDate.get(dayData.date) || []).length > 0;
 
             return (
               <div
                 key={idx}
                 className={`group min-h-[140px] border-r border-b border-slate-200 dark:border-slate-700 p-2 transition-colors relative ${
-                  isEmpty
-                    ? 'bg-slate-50 dark:bg-slate-900/50'
-                    : hasAgenda
-                      ? 'bg-green-200/80 dark:bg-green-900/40 hover:bg-green-300/70 dark:hover:bg-green-900/50'
-                      : 'bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-700/50'
+                  isPreview
+                    ? 'bg-slate-100/70 dark:bg-slate-900/40 opacity-70'
+                    : isEmpty
+                      ? 'bg-slate-50 dark:bg-slate-900/50'
+                      : hasAgenda
+                        ? 'bg-green-200/80 dark:bg-green-900/40 hover:bg-green-300/70 dark:hover:bg-green-900/50'
+                        : 'bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-700/50'
                 }`}
-                onDragOver={!isEmpty ? handleDragOver : undefined}
-                onDrop={!isEmpty ? (e) => handleDrop(e, dayData.date) : undefined}
+                onDragOver={!isEmpty && !isPreview ? handleDragOver : undefined}
+                onDrop={!isEmpty && !isPreview ? (e) => handleDrop(e, dayData.date) : undefined}
               >
                 {!isEmpty && (
                   <>
                     <div className="flex items-center justify-between mb-2">
-                      <button
-                        onClick={() => !isViewer && onDayClick && onDayClick(dayData.date)}
-                        className={`w-8 h-8 rounded-full font-black text-sm transition-all ${
-                          isToday
-                            ? 'bg-blue-600 dark:bg-blue-500 text-white shadow-lg scale-110'
-                            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-600'
-                        }`}
-                      >
-                        {dayData.day}
-                      </button>
+                      {isPreview ? (
+                        <span className="w-8 h-8 flex items-center justify-center font-black text-sm text-slate-400 dark:text-slate-500">
+                          {dayData.day}
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => !isViewer && onDayClick && onDayClick(dayData.date)}
+                          className={`w-8 h-8 rounded-full font-black text-sm transition-all ${
+                            isToday
+                              ? 'bg-blue-600 dark:bg-blue-500 text-white shadow-lg scale-110'
+                              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-600'
+                          }`}
+                        >
+                          {dayData.day}
+                        </button>
+                      )}
 
-                      {!isViewer && (
+                      {!isViewer && !isPreview && (
                         <button
                           onClick={() => onDayClick(dayData.date)}
                           className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-200 dark:hover:bg-blue-900/50 transition-all flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
@@ -140,14 +149,14 @@ export default function CalendarView({
                           compact
                           isSelected={selectedShifts.includes(shift.id)}
                           isDragging={draggedShift?.id === shift.id}
-                          isViewer={isViewer}
+                          isViewer={isViewer || isPreview}
                           dragProps={{
-                            draggable: !isViewer,
-                            onDragStart: !isViewer ? (e) => handleDragStart(e, shift) : undefined,
-                            onDragEnd: !isViewer ? () => setDraggedShift(null) : undefined,
+                            draggable: !isViewer && !isPreview,
+                            onDragStart: !isViewer && !isPreview ? (e) => handleDragStart(e, shift) : undefined,
+                            onDragEnd: !isViewer && !isPreview ? () => setDraggedShift(null) : undefined,
                           }}
                           onClick={onViewShiftDetails}
-                          onDelete={onDeleteShift}
+                          onDelete={isPreview ? undefined : onDeleteShift}
                         />
                       ))}
 
