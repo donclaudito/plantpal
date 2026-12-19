@@ -1,0 +1,77 @@
+{
+  "name": "ConversaAssistente",
+  "type": "object",
+  "properties": {
+    "conversa_id": {
+      "type": "string",
+      "description": "ID da conversa do assistente"
+    },
+    "titulo": {
+      "type": "string",
+      "description": "T\u00edtulo personalizado da conversa"
+    },
+    "fixada": {
+      "type": "boolean",
+      "default": false,
+      "description": "Conversa fixada no topo da lista"
+    },
+    "removida": {
+      "type": "boolean",
+      "default": false,
+      "description": "Conversa removida da lista do usu\u00e1rio"
+    }
+  },
+  "required": [
+    "conversa_id"
+  ],
+  "rls": {
+    "create": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "read": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}
