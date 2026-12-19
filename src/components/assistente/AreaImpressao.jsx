@@ -51,10 +51,8 @@ function MensagemImpressa({ mensagem }) {
 export default function AreaImpressao({ documento }) {
   if (!documento || typeof document === 'undefined') return null;
 
-  const mensagens =
-    documento.tipo === 'conversa'
-      ? documento.mensagens || []
-      : [documento.mensagem].filter(Boolean);
+  const mensagens = (documento.tipo === 'conversa' ? documento.mensagens || [] : [documento.mensagem])
+    .filter((mensagem) => mensagem && !mensagem.hidden && (mensagem.content || '').trim());
 
   const impressoEm = new Date().toLocaleString('pt-BR', {
     day: '2-digit',

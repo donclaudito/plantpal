@@ -69,7 +69,7 @@ export default function ConversaItem({
       await onExcluir(conversa.id);
       setFalha('');
     } catch (e) {
-      setFalha(e?.message || 'Não foi possível excluir a conversa.');
+      setFalha(e?.message || 'Não foi possível remover a conversa da lista.');
     }
   };
 
@@ -169,7 +169,7 @@ export default function ConversaItem({
             <DropdownMenuSeparator />
             <DropdownMenuItem className="text-red-600" onClick={() => setConfirmar(true)}>
               <Trash2 className="w-4 h-4" />
-              Excluir
+              Remover da lista
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -180,15 +180,17 @@ export default function ConversaItem({
       <AlertDialog open={confirmar} onOpenChange={setConfirmar}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Excluir conversa?</AlertDialogTitle>
+            <AlertDialogTitle>Remover da lista?</AlertDialogTitle>
             <AlertDialogDescription>
-              A conversa “{nome}” será removida da sua lista e não poderá ser recuperada.
+              A conversa “{nome}” deixa de aparecer na sua lista. As mensagens continuam
+              guardadas no servidor e não são apagadas: esta aplicação não consegue eliminá-las
+              definitivamente.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction className="bg-red-600 hover:bg-red-700" onClick={excluir}>
-              Excluir
+              Remover da lista
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
