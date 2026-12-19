@@ -13,6 +13,7 @@ export default function ConversasSidebar({
   onFixar,
   onRenomear,
   onExcluir,
+  onImprimir,
   onFechar,
 }) {
   const fixadas = conversas.filter((item) => item.fixada);
@@ -27,6 +28,7 @@ export default function ConversasSidebar({
       onFixar={onFixar}
       onRenomear={onRenomear}
       onExcluir={onExcluir}
+      onImprimir={onImprimir}
     />
   );
 

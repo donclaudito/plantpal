@@ -1,11 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
-import { Send, Plus, Sparkles, Mic, Volume2, VolumeX, PanelLeft, MessageSquarePlus } from 'lucide-react';
+import { Send, Plus, Sparkles, Mic, Volume2, VolumeX, PanelLeft, MessageSquarePlus, MoreVertical, Printer } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import MessageBubble from '@/components/assistente/MessageBubble';
 import ConversasSidebar from '@/components/assistente/ConversasSidebar';
+import AreaImpressao from '@/components/assistente/AreaImpressao';
 import useConversasAssistente from '@/lib/useConversasAssistente';
 import useVoz from '@/lib/useVoz';
+import compartilharResposta from '@/lib/compartilharResposta';
 
 const SUGESTOES = [
   'Quantos plantões tenho este mês?',
@@ -35,6 +43,8 @@ export default function Assistente() {
   const [erro, setErro] = useState('');
   const [lerRespostas, setLerRespostas] = useState(true);
   const [sidebarAberta, setSidebarAberta] = useState(() => !ecraPequeno());
+  const [impressao, setImpressao] = useState(null);
+  const [aviso, setAviso] = useState('');
   const fimRef = useRef(null);
   const falaTimerRef = useRef(null);
   const faladoRef = useRef('');
@@ -145,6 +155,49 @@ export default function Assistente() {
     });
   };
 
+  useEffect(() => {
+    const terminar = () => {
+      setImpressao(null);
+      document.body.classList.remove('imprimindo');
+    };
+    window.addEventListener('afterprint', terminar);
+    return () => {
+      window.removeEventListener('afterprint', terminar);
+      document.body.classList.remove('imprimindo');
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!aviso) return undefined;
+    const temporizador = setTimeout(() => setAviso(''), 4000);
+    return () => clearTimeout(temporizador);
+  }, [aviso]);
+
+  const imprimir = (documento) => {
+    setImpressao(documento);
+    document.body.classList.add('imprimindo');
+    setTimeout(() => window.print(), 180);
+  };
+
+  const imprimirResposta = (mensagem) => {
+    imprimir({ tipo: 'resposta', mensagem, titulo: tituloAtual });
+  };
+
+  const imprimirConversa = () => {
+    if (!conversaId) return;
+    imprimir({ tipo: 'conversa', mensagens, titulo: tituloAtual });
+  };
+
+  const partilharResposta = async (mensagem) => {
+    setAviso('');
+    try {
+      const resultado = await compartilharResposta(mensagem.content);
+      if (resultado === 'copiado') setAviso('Resposta copiada.');
+    } catch (e) {
+      setAviso(e?.message || 'Não foi possível compartilhar esta resposta.');
+    }
+  };
+
   const novaConversa = async () => {
     setErro('');
     try {
@@ -193,6 +246,7 @@ export default function Assistente() {
             onFixar={fixar}
             onRenomear={renomear}
             onExcluir={excluir}
+            onImprimir={imprimirConversa}
             onFechar={() => setSidebarAberta(false)}
           />
         </aside>
@@ -243,6 +297,25 @@ export default function Assistente() {
                   <Plus className="w-4 h-4" />
                   <span className="hidden sm:inline">Nova</span>
                 </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="text-slate-600"
+                      aria-label="Ações da conversa aberta"
+                      title="Ações da conversa aberta"
+                    >
+                      <MoreVertical className="w-4 h-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-52">
+                    <DropdownMenuItem onClick={imprimirConversa} disabled={!conversaId}>
+                      <Printer className="w-4 h-4" />
+                      Imprimir conversa
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             </div>
           </header>
@@ -292,6 +365,8 @@ export default function Assistente() {
                   key={indice}
                   message={mensagem}
                   onOuvir={voz.suportaFala ? voz.falar : null}
+                  onImprimir={imprimirResposta}
+                  onCompartilhar={partilharResposta}
                 />
               ))}
               <div ref={fimRef} />
@@ -303,6 +378,11 @@ export default function Assistente() {
               {erro && (
                 <p className="mb-2 text-sm text-red-600" role="alert">
                   {erro}
+                </p>
+              )}
+              {aviso && (
+                <p className="mb-2 text-sm font-medium text-green-700" role="status">
+                  {aviso}
                 </p>
               )}
               <form
@@ -355,6 +435,7 @@ export default function Assistente() {
           </div>
         </main>
       </div>
+      <AreaImpressao documento={impressao} />
     </div>
   );
 }

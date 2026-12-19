@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, MessageSquare, MoreVertical, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
+import { Check, MessageSquare, MoreVertical, Pencil, Pin, PinOff, Printer, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -19,7 +19,15 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 
-export default function ConversaItem({ conversa, ativa, onAbrir, onFixar, onRenomear, onExcluir }) {
+export default function ConversaItem({
+  conversa,
+  ativa,
+  onAbrir,
+  onFixar,
+  onRenomear,
+  onExcluir,
+  onImprimir,
+}) {
   const [editando, setEditando] = useState(false);
   const [valor, setValor] = useState(conversa.titulo || '');
   const [confirmar, setConfirmar] = useState(false);
@@ -153,6 +161,10 @@ export default function ConversaItem({ conversa, ativa, onAbrir, onFixar, onReno
             >
               <Pencil className="w-4 h-4" />
               Renomear
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onImprimir(conversa.id)}>
+              <Printer className="w-4 h-4" />
+              Imprimir conversa
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="text-red-600" onClick={() => setConfirmar(true)}>
