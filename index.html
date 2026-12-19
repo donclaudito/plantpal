@@ -8,6 +8,13 @@
     <title>Base44 APP</title>
   </head>
   <body>
+    <script>
+      try {
+        if (localStorage.getItem('refuacatan-tema') === 'escuro') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
