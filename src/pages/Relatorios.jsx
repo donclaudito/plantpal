@@ -8,7 +8,6 @@ import { normalizarNome, normalizarHospital } from '@/lib/shiftFilters';
 import { resumirPorMes, resumoDoMes } from '@/lib/relatorioMensal';
 import RelatorioFiltros from '@/components/relatorios/RelatorioFiltros';
 import RelatorioTotais from '@/components/relatorios/RelatorioTotais';
-import DetalhamentoFinanceiro from '@/components/relatorios/DetalhamentoFinanceiro';
 import ConferenciaFinanceira from '@/components/relatorios/ConferenciaFinanceira';
 import useFinancialFilters from '@/components/finance/useFinancialFilters';
 
@@ -247,21 +246,6 @@ export default function Relatorios() {
         periodo={periodoLabel}
       />
 
-      {mesSelecionado ? (
-        <DetalhamentoFinanceiro
-          reports={reports}
-          loading={false}
-          error={null}
-          onRetry={recarregarFinanceiroMensal}
-        />
-      ) : (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-md p-6">
-          <h2 className="text-lg font-black text-slate-900">Detalhamento financeiro dos plantões</h2>
-          <p className="text-sm text-slate-500 mt-2">
-            Selecione um mês para ver o detalhamento por hospital, por médico e por médico e hospital.
-          </p>
-        </div>
-      )}
     </div>
   );
 }
