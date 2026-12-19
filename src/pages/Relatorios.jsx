@@ -177,12 +177,13 @@ export default function Relatorios() {
     csv += `Hospital: ${selectedHospital === 'all' ? 'Todos' : selectedHospital}\n\n`;
 
     csv += '--- GANHOS POR MÊS ---\n';
-    csv += 'Mês,Plantões,Consultas,Ambulatórios,Valor Plantões,Valor Consultas,Cirurgias,Valor Cirurgias,Total\n';
+    csv += 'Mês,Plantões,Valor Plantões,Consultas,Valor Consultas,Ambulatórios,Valor Ambulatórios,Cirurgias,Valor Cirurgias,Total\n';
     resumo.rows.forEach((row) => {
-      const totalDaLinha = (Number(row.valorPlantoes) || 0) + (Number(row.valorConsultas) || 0) + (Number(row.valorCirurgias) || 0);
-      csv += `"${formatMonthLabel(row.mes)}",${row.plantoes},${row.consultas},${row.ambulatorios},${row.valorPlantoes.toFixed(2)},${(Number(row.valorConsultas) || 0).toFixed(2)},${row.cirurgias},${row.valorCirurgias.toFixed(2)},${totalDaLinha.toFixed(2)}\n`;
+      const totalDaLinha = (Number(row.valorPlantoes) || 0) + (Number(row.valorConsultas) || 0)
+        + (Number(row.valorAmbulatorios) || 0) + (Number(row.valorCirurgias) || 0);
+      csv += `"${formatMonthLabel(row.mes)}",${row.plantoes},${row.valorPlantoes.toFixed(2)},${row.consultas},${(Number(row.valorConsultas) || 0).toFixed(2)},${row.ambulatorios},${(Number(row.valorAmbulatorios) || 0).toFixed(2)},${row.cirurgias},${row.valorCirurgias.toFixed(2)},${totalDaLinha.toFixed(2)}\n`;
     });
-    csv += `"TOTAL",${resumo.totais.plantoes},${resumo.totais.consultas},${resumo.totais.ambulatorios},${resumo.totais.valorPlantoes.toFixed(2)},${(Number(resumo.totais.valorConsultas) || 0).toFixed(2)},${resumo.totais.cirurgias},${resumo.totais.valorCirurgias.toFixed(2)},${resumo.totalGeral.toFixed(2)}\n`;
+    csv += `"TOTAL",${resumo.totais.plantoes},${resumo.totais.valorPlantoes.toFixed(2)},${resumo.totais.consultas},${(Number(resumo.totais.valorConsultas) || 0).toFixed(2)},${resumo.totais.ambulatorios},${(Number(resumo.totais.valorAmbulatorios) || 0).toFixed(2)},${resumo.totais.cirurgias},${resumo.totais.valorCirurgias.toFixed(2)},${resumo.totalGeral.toFixed(2)}\n`;
 
     if (mesSelecionado) {
       csv += '\n--- POR HOSPITAL ---\n';
@@ -256,11 +257,12 @@ export default function Relatorios() {
           valor: totaisDoMes.valorConsultas,
           horas: totaisDoMes.horasConsultas,
         }}
-        ambulatorios={{ quantidade: totaisDoMes.ambulatorios }}
+        ambulatorios={{ quantidade: totaisDoMes.ambulatorios, valor: totaisDoMes.valorAmbulatorios }}
         cirurgias={{ quantidade: totaisDoMes.cirurgias, valor: totaisDoMes.valorCirurgias }}
         total={
           (Number(totaisDoMes.valorPlantoes) || 0)
           + (Number(totaisDoMes.valorConsultas) || 0)
+          + (Number(totaisDoMes.valorAmbulatorios) || 0)
           + (Number(totaisDoMes.valorCirurgias) || 0)
         }
         periodo={periodoLabel}

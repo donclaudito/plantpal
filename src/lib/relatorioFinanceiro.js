@@ -10,6 +10,7 @@ const vazio = () => ({
   horasConsultas: 0,
   valorPlantoes: 0,
   valorConsultas: 0,
+  valorAmbulatorios: 0,
   valorCirurgias: 0,
 });
 
@@ -41,10 +42,14 @@ export const resumirDoFinanceiro = (summary = []) => {
       return;
     }
 
-    row.valorPlantoes += liquido;
+    if (AMBULATORIOS.includes(item.shiftType)) {
+      row.ambulatorios += quantidade;
+      row.valorAmbulatorios += liquido;
+      return;
+    }
 
-    if (AMBULATORIOS.includes(item.shiftType)) row.ambulatorios += quantidade;
-    else row.plantoes += quantidade;
+    row.plantoes += quantidade;
+    row.valorPlantoes += liquido;
   });
 
   const rows = Array.from(mapa.values())
@@ -52,6 +57,7 @@ export const resumirDoFinanceiro = (summary = []) => {
       ...row,
       valorPlantoes: centavos(row.valorPlantoes),
       valorConsultas: centavos(row.valorConsultas),
+      valorAmbulatorios: centavos(row.valorAmbulatorios),
       valorCirurgias: centavos(row.valorCirurgias),
     }))
     .sort((a, b) => b.mes.localeCompare(a.mes));
@@ -65,15 +71,18 @@ export const resumirDoFinanceiro = (summary = []) => {
       horasConsultas: acc.horasConsultas + row.horasConsultas,
       valorPlantoes: centavos(acc.valorPlantoes + row.valorPlantoes),
       valorConsultas: centavos(acc.valorConsultas + row.valorConsultas),
+      valorAmbulatorios: centavos(acc.valorAmbulatorios + row.valorAmbulatorios),
       valorCirurgias: centavos(acc.valorCirurgias + row.valorCirurgias),
     }),
     vazio()
   );
 
-  // Total igual ao líquido da página Finanças: plantões + consultas + cirurgias.
+  // Total igual ao líquido da página Finanças: plantões + consultas + ambulatórios + cirurgias.
   return {
     rows,
     totais,
-    totalGeral: centavos(totais.valorPlantoes + totais.valorConsultas + totais.valorCirurgias),
+    totalGeral: centavos(
+      totais.valorPlantoes + totais.valorConsultas + totais.valorAmbulatorios + totais.valorCirurgias
+    ),
   };
 };
