@@ -918,14 +918,21 @@ export default function Shifts() {
         isOpen={isImportOpen}
         onClose={() => setIsImportOpen(false)}
         hospitals={hospitals}
-        onImportado={(resultado) => {
-          queryClient.invalidateQueries({ queryKey: ['shifts'] });
-          queryClient.invalidateQueries({ queryKey: ['finance'] });
-          if (resultado.criados > 0) {
-            showToast(`${resultado.criados} plantões importados da planilha!`);
-          } else {
-            showToast('Todos os plantões da planilha já estavam na agenda.');
+        onImportado={async (resultado) => {
+          const mesExibido = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`;
+          const meses = resultado.meses || [];
+          const mesDestino = meses.includes(mesExibido) ? mesExibido : meses[0];
+          if (mesDestino) {
+            const [ano, mes] = mesDestino.split('-').map(Number);
+            setCurrentYear(ano);
+            setCurrentMonth(mes - 1);
           }
+          await queryClient.invalidateQueries({ queryKey: ['shifts'] }, { throwOnError: true });
+          queryClient.invalidateQueries({ queryKey: ['finance'] });
+          const { criados = 0, atualizados = 0, removidos = 0 } = resultado;
+          showToast(criados || atualizados || removidos
+            ? `${criados} criados · ${atualizados} atualizados · ${removidos} removidos da escala.`
+            : 'A escala já estava atualizada; exibindo o mês da planilha.');
         }}
       />
     </div>

@@ -253,7 +253,7 @@ export default async function (req) {
       return Response.json({ error: 'Indique o hospital dos plantões.' }, { status: 400 });
     }
 
-    const resposta = await fetch(SHEET_URL, { signal: AbortSignal.timeout(15000) });
+    const resposta = await fetch(SHEET_URL, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
     if (!resposta.ok) return Response.json({ error: `Não foi possível ler a planilha (${resposta.status}).` }, { status: 502 });
 
     const { plantoes, naoReconhecidos } = extrairPlantoes(lerCsv(await resposta.text()));
@@ -377,6 +377,7 @@ export default async function (req) {
 
     return Response.json({
       hospital: hospitalNome,
+      meses: [...new Set(plantoes.map((p) => p.date.slice(0, 7)))].sort().reverse(),
       encontrados: plantoes.length,
       criados: novos.length,
       atualizados,

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { FileSpreadsheet, X, CheckCircle2 } from 'lucide-react';
+import { FileSpreadsheet, X } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
+import ResultadoImportacaoSheets from '@/components/shifts/ResultadoImportacaoSheets';
 
 export default function ImportarPlantoesSheets({ isOpen, onClose, hospitals = [], onImportado }) {
   const [hospital, setHospital] = useState('CSSM');
@@ -21,9 +22,13 @@ export default function ImportarPlantoesSheets({ isOpen, onClose, hospitals = []
         return;
       }
       setResultado(resposta.data);
-      onImportado && onImportado(resposta.data);
+      try {
+        await onImportado?.(resposta.data);
+      } catch {
+        setErro('A importação terminou, mas não foi possível recarregar a agenda. Clique em Importar agora para tentar atualizar novamente.');
+      }
     } catch (e) {
-      setErro(e?.response?.data?.error || 'Não foi possível importar os plantões.');
+      setErro(e?.response?.data?.error || e.message || 'Não foi possível importar os plantões.');
     } finally {
       setLoading(false);
     }
@@ -46,7 +51,7 @@ export default function ImportarPlantoesSheets({ isOpen, onClose, hospitals = []
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700">
+          <button onClick={onClose} disabled={loading} aria-label="Fechar importação" className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50">
             <X className="w-4 h-4 text-slate-500" />
           </button>
         </div>
@@ -58,6 +63,7 @@ export default function ImportarPlantoesSheets({ isOpen, onClose, hospitals = []
             </label>
             <select
               value={hospital}
+              disabled={loading}
               onChange={(e) => setHospital(e.target.value)}
               className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-slate-700 dark:text-slate-200"
             >
@@ -73,17 +79,8 @@ export default function ImportarPlantoesSheets({ isOpen, onClose, hospitals = []
             </div>
           )}
 
-          {resultado && (
-            <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-xl p-3 space-y-1">
-              <p className="flex items-center gap-2 text-sm font-bold text-green-800 dark:text-green-300">
-                <CheckCircle2 className="w-4 h-4" />
-                {resultado.criados} criados · {resultado.atualizados || 0} atualizados · {resultado.removidos || 0} duplicados removidos
-              </p>
-              <p className="text-xs text-green-700 dark:text-green-400">
-                {resultado.encontrados} plantões na escala, em {resultado.hospital}
-                {resultado.profissionais?.length ? ` · ${resultado.profissionais.length} profissionais` : ''}.
-              </p>
-            </div>
+          {resultado && !loading && !erro && (
+            <ResultadoImportacaoSheets resultado={resultado} onAbrir={onClose} />
           )}
 
           {resultado?.semMedico?.length > 0 && (
