@@ -10,10 +10,15 @@ export default async function(req) {
     const user = await client.auth.me().catch(e => e.status === 401 ? null : Promise.reject(e));
     if (!user) return Response.json({ error: 'Acesso não autorizado.' }, { status: 401 });
     if (user.role !== 'admin') return Response.json({ error: 'Acesso restrito ao financeiro.' }, { status: 403 });
-    const { year, month, doctor = 'all', hospital = 'all', period = 'all', allMonths = false } = await req.json().catch(() => ({}));
-    if (typeof allMonths !== 'boolean' || (!allMonths && (!Number.isInteger(year) || year < 2000 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12)) || [doctor, hospital, period].some(v => typeof v !== 'string' || v.length > 200)) return Response.json({ error: 'Filtros inválidos.' }, { status: 400 });
+    const { year, month, doctor = 'all', hospital = 'all', period = 'all', allMonths = false, detailMonth = '' } = await req.json().catch(() => ({}));
+    if (typeof allMonths !== 'boolean' || (!allMonths && (!Number.isInteger(year) || year < 2000 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12)) || [doctor, hospital, period, detailMonth].some(v => typeof v !== 'string' || v.length > 200)) return Response.json({ error: 'Filtros inválidos.' }, { status: 400 });
+    // As listas de médicos e hospitais só são lidas quando servem para filtrar:
+    // com todos os meses e sem filtro, os plantões lidos já trazem esses nomes.
+    const precisaNomes = !allMonths || doctor !== 'all' || hospital !== 'all';
     const [context, hospitalNames, doctorNames] = await Promise.all([
-      loadPricing(client), readDistinct(client.entities.Shift, 'hospital'), readDistinct(client.entities.Shift, 'doctor_name')
+      loadPricing(client),
+      precisaNomes ? readDistinct(client.entities.Shift, 'hospital') : { items: [] },
+      precisaNomes ? readDistinct(client.entities.Shift, 'doctor_name') : { items: [] }
     ]);
     const options = (records, names, field, normalize) => {
       const map = new Map(records.map(r => [normalize(r[field]), r[field]]));
@@ -139,7 +144,13 @@ export default async function(req) {
       ...plantoesCompletos.map(shift => monthKeyOfDate(shift.date)),
       ...plantoesConsulta.map(shift => monthKeyOfDate(shift.date)),
     ].filter(Boolean))).sort().reverse();
-    return Response.json({ summary: summaryDetalhado, ...views, monthlyReport: monthlyFinancialReport(summary, allMonths ? '' : `${year}-${String(month).padStart(2, '0')}`), availableMonths, doctorOptions: options(context.doctors, doctorNames.items, 'full_name', normalizeName), hospitalOptions: options(context.hospitals, hospitalNames.items, 'name', hospitalKey) });
+    const nomesMedico = precisaNomes ? doctorNames.items : [...plantoesCompletos, ...plantoesConsulta].map(shift => shift.doctor_name);
+    const nomesHospital = precisaNomes ? hospitalNames.items : [...plantoesCompletos, ...plantoesConsulta].map(shift => shift.hospital);
+    // O detalhe do mês selecionado sai do mesmo cálculo de todos os meses: assim
+    // o relatório não tem de pedir os dados todos outra vez.
+    const mesDetalhe = allMonths && /^[0-9]{4}-[0-9]{2}$/.test(detailMonth) ? detailMonth : '';
+    const reportsDoMes = mesDetalhe ? financialViews(summary.filter(item => item.monthKey === mesDetalhe)).reports : null;
+    return Response.json({ summary: summaryDetalhado, ...views, reports: reportsDoMes || views.reports, monthlyReport: monthlyFinancialReport(summary, allMonths ? '' : `${year}-${String(month).padStart(2, '0')}`), availableMonths, doctorOptions: options(context.doctors, nomesMedico, 'full_name', normalizeName), hospitalOptions: options(context.hospitals, nomesHospital, 'name', hospitalKey) });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
   }

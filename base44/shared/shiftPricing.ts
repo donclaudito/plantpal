@@ -66,7 +66,7 @@ export async function readPages(entity, query = {}, sort = '-updated_date') {
   const records = [];
   let cursor;
   do {
-    const page = await entity.filter(query, { sort, limit: 200, cursor });
+    const page = await entity.filter(query, { sort, limit: 500, cursor });
     records.push(...page.items);
     cursor = page.has_more ? page.next_cursor : null;
   } while (cursor);
@@ -76,7 +76,7 @@ export async function readDistinct(entity, field) {
   const items = [];
   let cursor;
   do {
-    const page = await entity.list({ distinct: field, limit: 200, cursor });
+    const page = await entity.list({ distinct: field, limit: 500, cursor });
     items.push(...page.items);
     cursor = page.has_more ? page.next_cursor : null;
   } while (cursor);

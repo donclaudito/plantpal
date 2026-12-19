@@ -65,24 +65,14 @@ export default function Relatorios() {
     }
   };
 
-  const { data: financialData, isPending: loadingFinance, error: financeError, refetch: reloadFinance } = useQuery({
-    queryKey: ['finance', user?.email, filters.year, filters.month, selectedDoctor, selectedHospital, selectedPeriod, 'conferencia'],
-    queryFn: () => {
-      const [year, month] = selectedMonth.split('-').map(Number);
-      return pedirFinanceiro({ year, month, doctor: selectedDoctor, hospital: selectedHospital, period: selectedPeriod });
-    },
-    enabled: !!user && mesSelecionado,
-    ...CACHE,
-  });
-
-  const reports = financialData?.reports || { totals: { bruto: 0, descontos: 0, liquido: 0, numShifts: 0 }, byHospital: [], byDoctor: [], byDoctorHospital: [] };
-
-  // Mesmo cálculo da página Finanças, agora para todos os meses de uma vez:
-  // é daqui que saem os valores de cada mês no relatório.
+  // Mesmo cálculo da página Finanças, agora para todos os meses de uma vez e já
+  // com o detalhe do mês escolhido: uma só leitura serve a página toda, o que
+  // evita estourar o limite de leituras do servidor.
   const { data: financeiroMensal, isPending: loadingFinanceiroMensal, error: erroFinanceiroMensal, refetch: recarregarFinanceiroMensal } = useQuery({
-    queryKey: ['finance', 'mensal', 'conferencia', user?.email, selectedDoctor, selectedHospital, selectedPeriod],
+    queryKey: ['finance', 'mensal', 'conferencia', user?.email, selectedDoctor, selectedHospital, selectedPeriod, selectedMonth],
     queryFn: () => pedirFinanceiro({
       allMonths: true,
+      detailMonth: mesSelecionado ? selectedMonth : '',
       doctor: selectedDoctor,
       hospital: selectedHospital,
       period: selectedPeriod,
@@ -90,6 +80,8 @@ export default function Relatorios() {
     enabled: !!user,
     ...CACHE,
   });
+
+  const reports = financeiroMensal?.reports || { totals: { bruto: 0, descontos: 0, liquido: 0, numShifts: 0 }, byHospital: [], byDoctor: [], byDoctorHospital: [] };
 
   const mesmoMedico = (nome) => selectedDoctor === 'all' || normalizarNome(nome) === normalizarNome(selectedDoctor);
   const mesmoHospital = (nome) => selectedHospital === 'all' || normalizarHospital(nome) === normalizarHospital(selectedHospital);
@@ -108,12 +100,12 @@ export default function Relatorios() {
   // As opções dos filtros vêm do cálculo no servidor (todos os médicos e
   // hospitais dos registos), sem descarregar os plantões no navegador.
   const opcoesMedico = useMemo(
-    () => (financeiroMensal?.doctorOptions || financialData?.doctorOptions || []).map((o) => ({ id: o.value, full_name: o.label })),
-    [financeiroMensal, financialData]
+    () => (financeiroMensal?.doctorOptions || []).map((o) => ({ id: o.value, full_name: o.label })),
+    [financeiroMensal]
   );
   const opcoesHospital = useMemo(
-    () => (financeiroMensal?.hospitalOptions || financialData?.hospitalOptions || []).map((o) => ({ id: o.value, name: o.label })),
-    [financeiroMensal, financialData]
+    () => (financeiroMensal?.hospitalOptions || []).map((o) => ({ id: o.value, name: o.label })),
+    [financeiroMensal]
   );
 
   // Horas das consultas continuam a vir dos registos; os valores e as
@@ -138,11 +130,10 @@ export default function Relatorios() {
   const meses = useMemo(() => {
     const chaves = new Set([
       ...(financeiroMensal?.monthlyReport?.rows || []).map((row) => row.mes),
-      ...(financialData?.availableMonths || []),
       ...(financeiroMensal?.availableMonths || []),
     ]);
     return Array.from(chaves).filter(Boolean).sort().reverse();
-  }, [financialData, financeiroMensal]);
+  }, [financeiroMensal]);
 
   const periodoLabel = selectedMonth === 'all' ? 'todos os meses' : formatMonthLabel(selectedMonth);
 
@@ -195,8 +186,7 @@ export default function Relatorios() {
   };
 
   if (erroFinanceiroMensal) {
-    const repetir = () => { recarregarFinanceiroMensal(); if (mesSelecionado) reloadFinance(); };
-    return <div className="p-6 space-y-3"><p role="alert" className="text-destructive">Não foi possível carregar os relatórios: {erroFinanceiroMensal.message}</p><Button onClick={repetir}>Tentar novamente</Button></div>;
+    return <div className="p-6 space-y-3"><p role="alert" className="text-destructive">Não foi possível carregar os relatórios: {erroFinanceiroMensal.message}</p><Button onClick={() => recarregarFinanceiroMensal()}>Tentar novamente</Button></div>;
   }
 
   if (!user || loadingShifts || loadingConsultas || loadingFinanceiroMensal) {
@@ -260,9 +250,9 @@ export default function Relatorios() {
       {mesSelecionado ? (
         <DetalhamentoFinanceiro
           reports={reports}
-          loading={loadingFinance}
-          error={financeError}
-          onRetry={reloadFinance}
+          loading={false}
+          error={null}
+          onRetry={recarregarFinanceiroMensal}
         />
       ) : (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-md p-6">
