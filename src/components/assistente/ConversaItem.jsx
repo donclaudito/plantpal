@@ -111,17 +111,23 @@ export default function ConversaItem({
   return (
     <div>
       <div
-        className={`group flex items-center gap-1 rounded-xl pr-1 ${
-          ativa ? 'bg-blue-50' : 'hover:bg-slate-100'
+        className={`group flex items-center gap-1 rounded-xl pr-1 transition-colors ${
+          ativa
+            ? 'bg-blue-50'
+            : 'hover:bg-slate-100 dark:hover:bg-slate-700 dark:group-focus-visible:bg-slate-700'
         }`}
       >
         <button
           type="button"
           onClick={() => onAbrir(conversa.id)}
           aria-current={ativa ? 'true' : undefined}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2 py-2 text-left"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
-          <MessageSquare className={`w-4 h-4 shrink-0 ${ativa ? 'text-blue-600' : 'text-slate-400'}`} />
+          <MessageSquare
+            className={`w-4 h-4 shrink-0 ${
+              ativa ? 'text-blue-600' : 'text-slate-400 dark:text-slate-300'
+            }`}
+          />
           <span
             className={`truncate text-sm ${
               ativa ? 'font-bold text-blue-700' : 'font-medium text-slate-700'
@@ -137,7 +143,7 @@ export default function ConversaItem({
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7 shrink-0 text-slate-400 hover:text-slate-700"
+              className="h-7 w-7 shrink-0 text-slate-400 hover:text-slate-700 dark:text-slate-300 dark:hover:text-white"
               aria-label={`Ações da conversa ${nome}`}
               title="Ações da conversa"
             >
