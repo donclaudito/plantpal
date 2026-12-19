@@ -361,8 +361,11 @@ export default function Shifts() {
     const plantoes = filteredShifts.filter(s => categoriaDoPlantao(s) !== 'consultas');
     const porDuracao = detalharHoras(plantoes);
     const contar = (horas) => porDuracao.find(item => item.horasUnitarias === horas)?.quantidade || 0;
+    const seis = contar(6);
+    const doze = contar(12);
 
-    return { seis: contar(6), doze: contar(12) };
+    // Equivalente em plantões de 12h: cada plantão de 6h vale meio de 12h.
+    return { seis, doze, equivalente: (seis * 6 + doze * 12) / 12 };
   }, [filteredShifts]);
 
   const contagemDoMes = useMemo(() => filteredShifts.reduce((acc, shift) => {
@@ -587,6 +590,9 @@ export default function Shifts() {
                 </span>
                 <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 text-[10px] font-black uppercase tracking-wide text-slate-600 dark:text-slate-300">
                   {contaPlantoes.doze} {contaPlantoes.doze === 1 ? 'plantão' : 'plantões'} de 12h
+                </span>
+                <span className="px-2.5 py-1 rounded-md bg-blue-600 dark:bg-blue-500 text-white text-sm font-black uppercase tracking-wide">
+                  = {formatarHoras(contaPlantoes.equivalente)} {contaPlantoes.equivalente === 1 ? 'plantão' : 'plantões'} de 12h
                 </span>
               </div>
             )}
