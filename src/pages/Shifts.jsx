@@ -559,7 +559,7 @@ export default function Shifts() {
       )}
 
       <div className="flex flex-col gap-4 mb-8">
-        <div className="flex items-center justify-between bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-md">
+        <div className="flex items-center gap-3 bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-md">
           <button
             onClick={handlePreviousMonth}
             className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-colors"
@@ -569,7 +569,7 @@ export default function Shifts() {
             </svg>
           </button>
           
-          <div className="flex flex-col items-center">
+          <div className="flex flex-1 min-w-0 flex-col items-start text-left">
             <h2 className="text-2xl font-black text-slate-900 dark:text-white uppercase tracking-wide">
               {monthNames[currentMonth]} {currentYear}
             </h2>
@@ -581,7 +581,7 @@ export default function Shifts() {
               </span>
             </span>
             {(contaPlantoes.seis > 0 || contaPlantoes.doze > 0) && (
-              <div className="mt-1.5 flex items-center gap-1.5 self-start">
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 text-[10px] font-black uppercase tracking-wide text-slate-600 dark:text-slate-300">
                   {contaPlantoes.seis} {contaPlantoes.seis === 1 ? 'plantão' : 'plantões'} de 6h
                 </span>
