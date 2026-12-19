@@ -28,9 +28,8 @@ export default function RelatorioTotais({ plantoes, consultas, ambulatoriosSus, 
   return (
     <div className="space-y-3">
       <p className="text-xs font-black text-slate-500 uppercase">Total em {periodo}</p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         <Card titulo="Plantões" quantidade={plantoes.quantidade} valor={plantoes.valor} detalhePlantoes={plantoes} tom="text-slate-900" />
-        <Card titulo="Consultas" quantidade={consultas.quantidade} valor={consultas.valor} horas={consultas.horas} tom="text-green-600" />
         <AmbulatorioCard titulo="Ambulatório SUS" tom="text-blue-600" dados={ambulatoriosSus} />
         <AmbulatorioCard titulo="Ambulatório Convênio" tom="text-purple-600" dados={ambulatoriosConvenio} />
         <Card titulo="Cirurgias" quantidade={cirurgias.quantidade} valor={cirurgias.valor} tom="text-amber-600" />
