@@ -64,7 +64,10 @@ export function summarizeShifts(context, rows, allMonths, surgeryRows = []) {
 
 export function financialViews(summary) {
   const hospitals = new Map(), doctors = new Map(), pairs = new Map();
-  const totals = { quantity: 0, grossValue: 0, discountValue: 0, netValue: 0 };
+  // `quantity` continua a ser o total de registos da tabela; `plantoes`,
+  // `consultas` e `cirurgias` contam cada categoria em separado, para que um
+  // período de consultas não seja somado como se fosse um plantão.
+  const totals = { quantity: 0, plantoes: 0, consultas: 0, cirurgias: 0, grossValue: 0, discountValue: 0, netValue: 0 };
   const empty = () => ({ numPlantoes: 0, valorBruto: 0, valorDescontos: 0, valorLiquido: 0 });
   const add = (target, item) => {
     target.numPlantoes += item.quantity;
@@ -74,6 +77,9 @@ export function financialViews(summary) {
   };
   for (const item of summary) {
     totals.quantity += item.quantity;
+    if (item.period === 'cirurgias') totals.cirurgias = money(totals.cirurgias + item.quantity);
+    else if (item.period === 'consultas') totals.consultas = money(totals.consultas + item.quantity);
+    else totals.plantoes = money(totals.plantoes + item.quantity);
     for (const field of ['grossValue', 'discountValue', 'netValue']) totals[field] = money(totals[field] + item[field]);
     const hk = item.hospitalId || hospitalKey(item.hospitalName), dk = item.doctorId || normalizeName(item.doctorName);
     if (!hospitals.has(hk)) hospitals.set(hk, { ...empty(), name: item.hospitalName, members: new Set() });
