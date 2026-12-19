@@ -918,6 +918,7 @@ export default function Shifts() {
         isOpen={isImportOpen}
         onClose={() => setIsImportOpen(false)}
         hospitals={hospitals}
+        mes={`${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`}
         onImportado={async (resultado) => {
           const mesExibido = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`;
           const meses = resultado.meses || [];

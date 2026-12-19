@@ -1,9 +1,16 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
 import { loadPricing, quoteShift, readPages, normalizeName, hospitalKey } from '../../shared/shiftPricing.ts';
 
-// Exportação direta da aba atual da planilha. A versão "publicar na web" fica
-// congelada no momento em que foi publicada e por isso não trazia os meses novos.
-const SHEET_URL = 'https://docs.google.com/spreadsheets/d/1WtB8B7Lg9u1R8cJ_rHVKegJQ5emQ-9Sn/export?format=csv&gid=2067775749';
+// Cada mês tem a própria aba. Nunca usar a aba de janeiro para atualizar outro mês.
+const SHEET_URL = 'https://docs.google.com/spreadsheets/d/1WtB8B7Lg9u1R8cJ_rHVKegJQ5emQ-9Sn/export?format=csv';
+const ABAS_POR_MES = {
+  1: '2067775749', 2: '1249659494', 3: '1950707440', 4: '1577429902',
+  5: '880845522', 6: '1473825492', 7: '637076602', 8: '534468344',
+  9: '894135696', 10: '721443161', 11: '1821549843', 12: '33289472',
+};
+const rotuloMes = (mes) => new Date(`${mes}-01T12:00:00Z`).toLocaleDateString('pt-BR', {
+  month: 'long', year: 'numeric', timeZone: 'UTC',
+});
 
 const MESES = {
   JANEIRO: 1, FEVEREIRO: 2, MARCO: 3, ABRIL: 4, MAIO: 5, JUNHO: 6,
@@ -248,16 +255,31 @@ export default async function (req) {
     if (!user) return Response.json({ error: 'Sessão inválida.' }, { status: 401 });
     if (user.role !== 'admin') return Response.json({ error: 'Apenas administradores podem importar plantões.' }, { status: 403 });
 
-    const { hospital } = await req.json().catch(() => ({}));
+    const { hospital, mes } = await req.json().catch(() => ({}));
     if (typeof hospital !== 'string' || !hospital.trim() || hospital.length > 200) {
       return Response.json({ error: 'Indique o hospital dos plantões.' }, { status: 400 });
     }
-
-    const resposta = await fetch(SHEET_URL, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    const mesSolicitado = mes ?? new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit',
+    }).format(new Date());
+    if (typeof mesSolicitado !== 'string' || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(mesSolicitado)) {
+      return Response.json({ error: 'Indique o mês no formato AAAA-MM.' }, { status: 400 });
+    }
+    const numeroMes = Number(mesSolicitado.slice(5));
+    const url = `${SHEET_URL}&gid=${ABAS_POR_MES[numeroMes]}`;
+    const resposta = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
     if (!resposta.ok) return Response.json({ error: `Não foi possível ler a planilha (${resposta.status}).` }, { status: 502 });
 
     const { plantoes, naoReconhecidos } = extrairPlantoes(lerCsv(await resposta.text()));
-    if (!plantoes.length) return Response.json({ error: 'Nenhum plantão encontrado na planilha.' }, { status: 400 });
+    if (!plantoes.length) return Response.json({ error: `Nenhum plantão encontrado na aba de ${rotuloMes(mesSolicitado)}.` }, { status: 400 });
+    const meses = [...new Set(plantoes.map((p) => p.date.slice(0, 7)))].sort().reverse();
+    if (meses.some((mesPlanilha) => mesPlanilha !== mesSolicitado)) {
+      return Response.json({
+        error: `A aba da planilha está identificada como ${meses.map(rotuloMes).join(', ')}, mas a agenda solicita ${rotuloMes(mesSolicitado)}. Nenhum plantão foi alterado. Confira o ano da planilha ou selecione o mês e ano correspondentes na agenda.`,
+        mesSolicitado,
+        meses,
+      }, { status: 409 });
+    }
 
     const contexto = await loadPricing(base44);
     const hospitalNome = contexto.hospitals.find((h) => hospitalKey(h.name) === hospitalKey(hospital))?.name
@@ -279,8 +301,10 @@ export default async function (req) {
     const chave = (registro) => `${dataIso(registro.date)}|${normalizeName(registro.doctor_name)}|${baseDoRegisto(registro)}`;
     const daPlanilha = (registro) => String(registro.notes || '').startsWith('Escala Google');
 
-    const existentes = (await readPages(base44.entities.Shift))
-      .filter((registro) => hospitalKey(registro.hospital) === hospitalKey(hospitalNome));
+    const inicioProximoMes = new Date(Date.UTC(Number(mesSolicitado.slice(0, 4)), numeroMes, 1)).toISOString().slice(0, 10);
+    const existentes = (await readPages(base44.entities.Shift, {
+      date: { $gte: `${mesSolicitado}-01`, $lt: inicioProximoMes },
+    })).filter((registro) => hospitalKey(registro.hospital) === hospitalKey(hospitalNome));
 
     const porChave = new Map();
     for (const registro of existentes) {
@@ -377,7 +401,7 @@ export default async function (req) {
 
     return Response.json({
       hospital: hospitalNome,
-      meses: [...new Set(plantoes.map((p) => p.date.slice(0, 7)))].sort().reverse(),
+      meses,
       encontrados: plantoes.length,
       criados: novos.length,
       atualizados,

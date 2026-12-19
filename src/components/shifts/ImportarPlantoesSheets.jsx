@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { FileSpreadsheet, X } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import ResultadoImportacaoSheets from '@/components/shifts/ResultadoImportacaoSheets';
+import { formatMonthLabel } from '@/lib/dateKeys';
 
-export default function ImportarPlantoesSheets({ isOpen, onClose, hospitals = [], onImportado }) {
+export default function ImportarPlantoesSheets({ isOpen, onClose, hospitals = [], mes, onImportado }) {
   const [hospital, setHospital] = useState('CSSM');
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState(null);
@@ -16,7 +17,7 @@ export default function ImportarPlantoesSheets({ isOpen, onClose, hospitals = []
     setErro(null);
     setResultado(null);
     try {
-      const resposta = await base44.functions.invoke('importarPlantoesSheets', { hospital });
+      const resposta = await base44.functions.invoke('importarPlantoesSheets', { hospital, mes });
       if (resposta.data?.error) {
         setErro(resposta.data.error);
         return;
@@ -47,7 +48,10 @@ export default function ImportarPlantoesSheets({ isOpen, onClose, hospitals = []
                 Importar plantões da planilha
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Lê a escala publicada no Google Sheets e cria os plantões de todos os profissionais escalados, com o nome de cada um.
+                Lê a aba do mês selecionado no Google Sheets e atualiza os plantões dos profissionais escalados.
+              </p>
+              <p className="mt-2 text-sm font-semibold text-foreground">
+                Mês a atualizar: {formatMonthLabel(mes)}
               </p>
             </div>
           </div>
