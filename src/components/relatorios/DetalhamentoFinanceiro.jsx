@@ -79,16 +79,6 @@ export default function DetalhamentoFinanceiro({ reports, loading, error, onRetr
   return (
     <div className="space-y-6">
       <Tabela
-        titulo="Por Hospital"
-        colunas={[
-          { label: 'Hospital', classe: 'font-bold text-slate-900', valor: (linha) => linha.name },
-          { label: 'Nº Médicos', alinhamento: 'text-right', valor: (linha) => linha.doctorCount },
-          ...colunasComuns,
-        ]}
-        linhas={reports.byHospital.map((linha) => ({ ...linha, chave: linha.name }))}
-      />
-
-      <Tabela
         titulo="Por Médico"
         colunas={[
           { label: 'Médico', classe: 'font-bold text-slate-900', valor: (linha) => linha.name },
