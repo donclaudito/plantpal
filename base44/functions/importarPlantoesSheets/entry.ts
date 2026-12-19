@@ -14,37 +14,114 @@ const semAcentos = (valor) => String(valor || '').normalize('NFD').replace(/[\u0
 
 const IGNORAR = ['FOLGA', 'FERIAS', 'CURSO', 'TROCA', 'AUSENTE', 'DISPONIVEL'];
 
-const limparNome = (celula) =>
-  String(celula || '')
-    .replace(/\b(6|12)\s*h\b/gi, ' ')
-    .replace(/[0-9]/g, ' ')
-    .replace(/[|+,;&]/g, ' ')
-    .replace(/^[\s\-–]+|[\s\-–]+$/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+const dataIso = (valor) => {
+  const texto = String(valor || '');
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(texto);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const br = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(texto);
+  if (br) return `${br[3]}-${br[2]}-${br[1]}`;
+  return texto;
+};
 
-// Uma célula pode ter vários profissionais separados por "/", cada um com a sua carga horária.
-const profissionaisDaCelula = (celula) =>
-  String(celula || '')
-    .split('/')
-    .map((parte) => ({
-      nome: limparNome(parte),
-      meioPeriodo: /6\s*h/i.test(parte),
-    }))
-    .filter((item) => item.nome && !IGNORAR.some((termo) => normalizeName(item.nome).includes(termo)));
+// Leitor de CSV que respeita campos entre aspas (com vírgulas lá dentro).
+const lerCsv = (texto) => {
+  const linhas = [];
+  let linha = [];
+  let campo = '';
+  let entreAspas = false;
 
-const lerCsv = (texto) =>
-  texto
-    .split(/\r?\n/)
-    .filter((linha) => linha.trim().length)
-    .map((linha) => linha.split(',').map((campo) => campo.replace(/^"|"$/g, '').trim()));
+  for (let i = 0; i < texto.length; i += 1) {
+    const caractere = texto[i];
+    if (entreAspas) {
+      if (caractere === '"') {
+        if (texto[i + 1] === '"') { campo += '"'; i += 1; } else { entreAspas = false; }
+      } else {
+        campo += caractere;
+      }
+    } else if (caractere === '"') {
+      entreAspas = true;
+    } else if (caractere === ',') {
+      linha.push(campo); campo = '';
+    } else if (caractere === '\n') {
+      linha.push(campo); linhas.push(linha); linha = []; campo = '';
+    } else if (caractere !== '\r') {
+      campo += caractere;
+    }
+  }
+  if (campo !== '' || linha.length) { linha.push(campo); linhas.push(linha); }
+
+  return linhas
+    .filter((celulas) => celulas.some((valor) => String(valor).trim().length))
+    .map((celulas) => celulas.map((valor) => String(valor).trim()));
+};
+
+// Todas as linhas de turno conhecidas na escala. `base` identifica o turno do dia
+// (um médico pode ter um diurno e um noturno no mesmo dia, mas não dois diurnos).
+const LINHAS = [
+  { teste: /^12\s*H?\s*DIA/, shift_type: 'Diurno', period: '12h', base: 'DIURNO' },
+  { teste: /PRESENCIAL/, shift_type: 'Diurno', period: '6h', base: 'DIURNO' },
+  { teste: /^12\s*H?\s*NOITE/, shift_type: 'Noturno', period: '12h', base: 'NOTURNO' },
+  { teste: /RETAGUARDA/, shift_type: 'Diurno', period: 'retaguarda', base: 'RETAGUARDA' },
+  { teste: /AMBULATORIO.*CONVENIO/, shift_type: 'AMBULATORIO CONVENIO', period: 'consultas', base: 'AMBULATORIO CONVENIO' },
+  { teste: /AMBULATORIO/, shift_type: 'AMBULATORIO SUS', period: 'consultas', base: 'AMBULATORIO SUS' },
+  { teste: /CIRURGIA/, shift_type: 'CIRURGIA', period: '12h', base: 'CIRURGIA' },
+  { teste: /CONSULTA/, shift_type: 'CONSULTAS', period: 'consultas', base: 'CONSULTAS' },
+  { teste: /COORDENADOR/, shift_type: 'Diurno', period: 'coordenador', base: 'COORDENADOR' },
+  { teste: /PROFESSOR/, shift_type: 'Diurno', period: 'professor', base: 'PROFESSOR' },
+  { teste: /24\s*H/, shift_type: '24h', period: '24h', base: '24H' },
+  { teste: /NOTURN|NOITE/, shift_type: 'Noturno', period: '12h', base: 'NOTURNO' },
+  { teste: /6\s*H\s*T|6\s*H\s*TARDE|TARDE/, shift_type: '6H TARDE', period: '6h', base: 'DIURNO' },
+  { teste: /6\s*H\s*M|6\s*H\s*MANHA|MANHA/, shift_type: '6H MANHÃ', period: '6h', base: 'DIURNO' },
+  { teste: /6\s*H|PARCIAL/, shift_type: 'Diurno', period: '6h', base: 'DIURNO' },
+  { teste: /DIURN/, shift_type: 'Diurno', period: '12h', base: 'DIURNO' },
+];
 
 const tipoDaLinha = (rotulo) => {
   const nome = normalizeName(rotulo);
-  if (nome.startsWith('12H DIA')) return { shift_type: 'Diurno', period: '12h', presencial: false };
-  if (nome.includes('PRESENCIAL')) return { shift_type: 'Diurno', period: '6h', presencial: true };
-  if (nome.startsWith('12H NOITE')) return { shift_type: 'Noturno', period: '12h', presencial: false };
-  return null;
+  return LINHAS.find((linha) => linha.teste.test(nome)) || null;
+};
+
+// Marcador de carga horária dentro da célula: "6H", "12h", "6H M", "6H T", "6H MANHA".
+const MARCA_HORAS = /\b(6|12)\s*h\s*(m\.?|t\.?|manha|tarde)?\b/i;
+
+// Cada célula pode ter vários profissionais separados por "/", cada um com a sua
+// carga horária e, nos turnos de 6h, a indicação de manhã (M) ou tarde (T).
+const lerParte = (parte, tipoLinha) => {
+  const texto = String(parte || '');
+  const achado = MARCA_HORAS.exec(texto);
+  const horas = achado ? Number(achado[1]) : null;
+  const marca = achado && achado[2] ? achado[2][0].toUpperCase() : '';
+
+  const nome = texto
+    .replace(MARCA_HORAS, ' ')
+    .replace(/[0-9]/g, ' ')
+    .replace(/[|+,;&]/g, ' ')
+    .replace(/^[\s\-–.]+|[\s\-–.]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!nome) return null;
+  const chave = normalizeName(nome);
+  if (IGNORAR.some((termo) => chave.includes(termo))) return null;
+
+  let shift_type = tipoLinha.shift_type;
+  let period = tipoLinha.period;
+  let base = tipoLinha.base;
+  let prioridade = 0;
+
+  // Só as linhas de plantão diurno/noturno aceitam carga horária própria na célula.
+  const aceitaDuracao = base === 'DIURNO' || base === 'NOTURNO';
+  if (aceitaDuracao && horas === 6) {
+    period = '6h';
+    prioridade = 1;
+    if (marca === 'M') { shift_type = '6H MANHÃ'; base = 'DIURNO'; prioridade = 2; }
+    else if (marca === 'T') { shift_type = '6H TARDE'; base = 'DIURNO'; prioridade = 2; }
+  } else if (aceitaDuracao && horas === 12) {
+    period = '12h';
+    prioridade = 1;
+  }
+
+  return { nome, shift_type, period, base, prioridade };
 };
 
 function extrairPlantoes(linhas) {
@@ -52,9 +129,13 @@ function extrairPlantoes(linhas) {
   let mes = null;
   let dias = [];
   const encontrados = [];
+  const naoReconhecidos = [];
 
   for (const linha of linhas) {
     const rotulo = (linha[0] || '').trim();
+
+    // A legenda de médicos no fim da folha marca o fim da escala.
+    if (/^(EMPRESA|MEDICO)\b/.test(semAcentos(rotulo).toUpperCase())) break;
 
     const mesAno = /^([A-Za-z]+)\s*\/\s*(\d{4})$/.exec(semAcentos(rotulo));
     if (mesAno && MESES[mesAno[1].toUpperCase()]) {
@@ -63,7 +144,8 @@ function extrairPlantoes(linhas) {
       continue;
     }
 
-    const colunas = linha.slice(1, 8);
+    // Todas as colunas depois do rótulo são dias da semana.
+    const colunas = linha.slice(1);
     const numeros = colunas.map((c) => (/^\d{1,2}$/.test(c) ? Number(c) : null));
     const ehLinhaDeDias = numeros.some((n) => n !== null) && colunas.every((c) => c === '' || /^\d{1,2}$/.test(c));
     if (ehLinhaDeDias) {
@@ -71,49 +153,74 @@ function extrairPlantoes(linhas) {
       continue;
     }
 
-    if (!mes || !ano || !dias.length) continue;
+    // Linha totalmente vazia fecha o bloco da semana: o que vem depois
+    // (legenda de médicos, CRM) deixa de ser lido como escala.
+    if (!colunas.some((c) => c !== '')) {
+      if (!rotulo) dias = [];
+      continue;
+    }
+
+    if (!mes || !ano || !dias.length || !rotulo) continue;
+
     const tipo = tipoDaLinha(rotulo);
-    if (!tipo) continue;
+    if (!tipo) {
+      naoReconhecidos.push({ tipo: 'linha', rotulo });
+      continue;
+    }
 
     dias.forEach((dia, indice) => {
       if (!dia) return;
       const celula = colunas[indice] || '';
-      const profissionais = profissionaisDaCelula(celula);
-      if (!profissionais.length) return;
+      if (!celula) return;
 
-      profissionais.forEach((profissional) => {
+      const date = `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+      const partes = celula.split('/').map((parte) => lerParte(parte, tipo)).filter(Boolean);
+
+      if (!partes.length) {
+        naoReconhecidos.push({ tipo: 'celula', rotulo, data: date, valor: celula });
+        return;
+      }
+
+      partes.forEach((parte) => {
         encontrados.push({
-          date: `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`,
-          shift_type: tipo.shift_type,
-          period: profissional.meioPeriodo ? '6h' : tipo.period,
-          nome: profissional.nome,
+          date,
+          shift_type: parte.shift_type,
+          period: parte.period,
+          base: parte.base,
+          prioridade: parte.prioridade,
+          nome: parte.nome,
           notes: `Escala Google: ${rotulo}`,
-          presencial: tipo.presencial,
         });
       });
     });
   }
 
-  // A linha "Plantão presencial 6h" repete quem já está escalado nas linhas de 12h do dia.
-  // Fica apenas um registo por dia, tipo de plantão e profissional, dando prioridade às linhas de 12h.
-  const vistos = new Set();
-  return encontrados
-    .sort((a, b) => Number(a.presencial) - Number(b.presencial))
-    .filter((plantao) => {
-      const chavePlantao = `${dataIso(plantao.date)}|${normalizeName(plantao.shift_type)}|${normalizeName(plantao.nome)}`;
-      if (vistos.has(chavePlantao)) return false;
-      vistos.add(chavePlantao);
-      return true;
-    });
+  // Um registo por dia, profissional e turno do dia. Quando a mesma pessoa aparece
+  // em mais de uma linha, ganha a indicação mais explícita (6H M / 6H T / 12h).
+  const porChave = new Map();
+  for (const plantao of encontrados) {
+    const chave = `${plantao.date}|${normalizeName(plantao.nome)}|${plantao.base}`;
+    const atual = porChave.get(chave);
+    if (!atual || plantao.prioridade > atual.prioridade) porChave.set(chave, plantao);
+  }
+
+  return { plantoes: [...porChave.values()], naoReconhecidos };
 }
 
-const dataIso = (valor) => {
-  const texto = String(valor || '');
-  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(texto);
-  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
-  const br = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(texto);
-  if (br) return `${br[3]}-${br[2]}-${br[1]}`;
-  return texto;
+// Turno do dia a que um registo já existente pertence, para comparar com a planilha
+// independentemente de o tipo estar escrito como "Diurno" ou "6H MANHÃ".
+const baseDoRegisto = (registro) => {
+  const tipo = normalizeName(registro.shift_type);
+  const periodo = normalizeName(registro.period);
+  if (tipo.includes('AMBULATORIO')) return tipo.includes('CONVENIO') ? 'AMBULATORIO CONVENIO' : 'AMBULATORIO SUS';
+  if (tipo.includes('CIRURGIA')) return 'CIRURGIA';
+  if (tipo.includes('CONSULTA') || periodo === 'CONSULTAS') return 'CONSULTAS';
+  if (tipo.includes('RETAGUARDA') || periodo === 'RETAGUARDA') return 'RETAGUARDA';
+  if (tipo.includes('COORDENADOR')) return 'COORDENADOR';
+  if (tipo.includes('PROFESSOR')) return 'PROFESSOR';
+  if (tipo.includes('24')) return '24H';
+  if (tipo.includes('NOTURN') || tipo.includes('NOITE')) return 'NOTURNO';
+  return 'DIURNO';
 };
 
 export default async function (req) {
@@ -131,8 +238,8 @@ export default async function (req) {
     const resposta = await fetch(SHEET_URL, { signal: AbortSignal.timeout(15000) });
     if (!resposta.ok) return Response.json({ error: `Não foi possível ler a planilha (${resposta.status}).` }, { status: 502 });
 
-    const encontrados = extrairPlantoes(lerCsv(await resposta.text()));
-    if (!encontrados.length) return Response.json({ error: 'Nenhum plantão encontrado na planilha.' }, { status: 400 });
+    const { plantoes, naoReconhecidos } = extrairPlantoes(lerCsv(await resposta.text()));
+    if (!plantoes.length) return Response.json({ error: 'Nenhum plantão encontrado na planilha.' }, { status: 400 });
 
     const contexto = await loadPricing(base44);
     const hospitalNome = contexto.hospitals.find((h) => hospitalKey(h.name) === hospitalKey(hospital))?.name
@@ -151,9 +258,7 @@ export default async function (req) {
       return parciais.length === 1 ? parciais[0] : null;
     };
 
-    // Um médico pode ter turno de dia e de noite no mesmo dia, por isso a comparação
-    // é por dia + hospital + médico + tipo de plantão (nunca pela duração).
-    const chave = (s) => `${dataIso(s.date)}|${hospitalKey(s.hospital || hospitalNome)}|${normalizeName(s.doctor_name)}|${normalizeName(s.shift_type)}`;
+    const chave = (registro) => `${dataIso(registro.date)}|${normalizeName(registro.doctor_name)}|${baseDoRegisto(registro)}`;
     const daPlanilha = (registro) => String(registro.notes || '').startsWith('Escala Google');
 
     const existentes = (await readPages(base44.entities.Shift))
@@ -169,14 +274,17 @@ export default async function (req) {
     const atualizacoes = [];
     const aApagar = [];
     const profissionais = new Set();
+    const semMedico = new Set();
     const chavesDaPlanilha = new Set();
     let ignorados = 0;
     let atualizados = 0;
 
-    for (const plantao of encontrados) {
+    for (const plantao of plantoes) {
       const medico = acharMedico(plantao.nome);
       const doctorName = medico?.full_name || plantao.nome;
+      if (!medico) semMedico.add(plantao.nome);
       profissionais.add(doctorName);
+
       const registro = {
         date: plantao.date,
         doctor_id: medico?.id || '',
@@ -208,6 +316,7 @@ export default async function (req) {
       const mudancas = {};
       if (daPlanilha(principal)) {
         const cotacao = quoteShift(contexto, { ...registro, usar_valor_informado: false });
+        if (normalizeName(principal.shift_type) !== normalizeName(plantao.shift_type)) mudancas.shift_type = plantao.shift_type;
         if (principal.period !== plantao.period) mudancas.period = plantao.period;
         if (principal.value !== cotacao.value) mudancas.value = cotacao.value;
         if (principal.notes !== plantao.notes) mudancas.notes = plantao.notes;
@@ -231,7 +340,7 @@ export default async function (req) {
 
     // Mantém a lista fiel à planilha: apaga apenas importações anteriores que saíram
     // da escala no mesmo dia (nunca plantões já pagos nem os editados manualmente).
-    const datasNaPlanilha = new Set(encontrados.map((p) => dataIso(p.date)));
+    const datasNaPlanilha = new Set(plantoes.map((p) => dataIso(p.date)));
     for (const registro of existentes) {
       if (
         daPlanilha(registro) &&
@@ -250,12 +359,14 @@ export default async function (req) {
 
     return Response.json({
       hospital: hospitalNome,
-      encontrados: encontrados.length,
+      encontrados: plantoes.length,
       criados: novos.length,
       atualizados,
       removidos: idsApagar.length,
       ignorados,
       profissionais: [...profissionais],
+      semMedico: [...semMedico].slice(0, 20),
+      naoReconhecidos: naoReconhecidos.slice(0, 20),
       plantoes: novos.map((p) => ({ date: p.date, doctor_name: p.doctor_name, shift_type: p.shift_type, period: p.period, value: p.value })),
     });
   } catch (error) {

@@ -86,6 +86,34 @@ export default function ImportarPlantoesSheets({ isOpen, onClose, hospitals = []
             </div>
           )}
 
+          {resultado?.semMedico?.length > 0 && (
+            <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-3">
+              <p className="text-xs font-black uppercase tracking-wide text-amber-800 dark:text-amber-300 mb-1">
+                Nomes sem médico cadastrado
+              </p>
+              <p className="text-xs text-amber-700 dark:text-amber-400">
+                {resultado.semMedico.join(', ')}
+              </p>
+            </div>
+          )}
+
+          {resultado?.naoReconhecidos?.length > 0 && (
+            <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-3">
+              <p className="text-xs font-black uppercase tracking-wide text-amber-800 dark:text-amber-300 mb-1">
+                Não reconhecido na planilha
+              </p>
+              <ul className="text-xs text-amber-700 dark:text-amber-400 space-y-0.5">
+                {resultado.naoReconhecidos.map((item, indice) => (
+                  <li key={indice}>
+                    {item.tipo === 'linha'
+                      ? `Linha "${item.rotulo}"`
+                      : `"${item.valor}" em ${item.data} (${item.rotulo})`}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <button
             onClick={handleImportar}
             disabled={loading || !hospitals.length}
