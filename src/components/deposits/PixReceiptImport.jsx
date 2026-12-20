@@ -6,8 +6,6 @@ import PixReceiptReview from './PixReceiptReview';
 import { bestMatchName, hospitalCandidates, monthFromDate, toIsoDate } from '@/lib/pixMatch';
 import { chaveDeposito, conciliarDeposito, possivelDuplicata } from '@/lib/conciliacaoPix';
 
-const today = () => new Date().toISOString().slice(0, 10);
-
 export default function PixReceiptImport({ doctors, hospitals, competencias, depositsData, pagamentos = [], onSave, formatMonth, onClose }) {
   const [status, setStatus] = useState('idle');
   const [error, setError] = useState(null);
@@ -28,7 +26,9 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
       const response = await base44.functions.invoke('extractPixReceipt', { file_uri });
       const extracted = response.data?.data || {};
       const valor = Number(extracted.valor) || 0;
-      const dataPagamento = toIsoDate(extracted.data) || today();
+      // A data vem só do comprovante: quando não está legível fica vazia e é
+      // conferida antes de salvar, sem deduzir a data de pagamento.
+      const dataPagamento = toIsoDate(extracted.data);
       const haystack = [extracted.pagador, extracted.recebedor, extracted.descricao].filter(Boolean).join(' ');
       const doctor = bestMatchName(doctors, 'full_name', haystack);
       const sugestoes = hospitalCandidates(hospitals, haystack);
@@ -99,6 +99,10 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
       setError('Selecione médico, hospital e mês de competência.');
       return;
     }
+    if (!form.data_pagamento) {
+      setError('A data do Pix não foi identificada no comprovante. Confira o recibo e informe a data antes de salvar.');
+      return;
+    }
     if (duplicata && !confirmDuplicate) {
       setError('Já existe um Pix com estes dados. Confirme abaixo se não for duplicado.');
       return;
@@ -128,7 +132,7 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
       mes_competencia: form.mes_competencia,
       mes_deposito: form.mes_deposito || matched?.mesDeposito || matched?.mes_deposito || '',
       valor: Number(form.valor_pago),
-      data_pagamento: form.data_pagamento || today(),
+      data_pagamento: form.data_pagamento,
       identificador: form.identificador || '',
       pagador: form.pagador || '',
       recebedor: form.recebedor || '',

@@ -347,7 +347,7 @@ Qualquer dúvida, estamos à disposição! 🙂`;
                 <th className="px-6 py-4 text-left text-xs font-black text-slate-600 uppercase">Médico</th>
                 <th className="px-6 py-4 text-left text-xs font-black text-slate-600 uppercase">Hospital</th>
                 <th className="px-6 py-4 text-left text-xs font-black text-slate-600 uppercase">Competência</th>
-                <th className="px-6 py-4 text-left text-xs font-black text-slate-600 uppercase">Depósito</th>
+                <th className="px-6 py-4 text-left text-xs font-black text-slate-600 uppercase">Mês do depósito · data</th>
                 <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Nº Plantões</th>
                 <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Previsto líquido</th>
                 <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Recebido líquido</th>

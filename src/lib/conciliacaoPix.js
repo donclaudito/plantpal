@@ -5,6 +5,24 @@ const numero = (valor) => {
 
 export const arredondar = (valor) => Math.round(numero(valor) * 100) / 100;
 
+// Data exata do Pix, sempre mostrada separada do mês de competência.
+export const dataLegivel = (iso) => {
+  const partes = String(iso || '').slice(0, 10).split('-');
+  if (partes.length !== 3 || partes[0].length !== 4) return 'data não identificada';
+  return `${partes[2]}/${partes[1]}/${partes[0]}`;
+};
+
+// Datas exatas dos recebimentos confirmados, para mostrar junto do mês de depósito.
+export const datasDosPagamentos = (pagamentos) => {
+  const unicas = [
+    ...new Set((pagamentos || []).map((pagamento) => String(pagamento.data_pagamento || '').slice(0, 10)).filter(Boolean)),
+  ];
+  if (!unicas.length) return '';
+  const legiveis = unicas.map(dataLegivel);
+  if (legiveis.length <= 2) return legiveis.join(' e ');
+  return `${legiveis.slice(0, 2).join(', ')} (+${legiveis.length - 2})`;
+};
+
 // Um depósito previsto e um Pix pertencem ao mesmo grupo quando têm o mesmo
 // médico, o mesmo hospital confirmado e a mesma competência.
 export const chaveDeposito = (item) => [

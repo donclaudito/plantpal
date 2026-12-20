@@ -28,13 +28,13 @@ export default async function (req) {
         type: 'object',
         properties: {
           valor: { type: 'number', description: 'Valor total do PIX em reais, somente número, por exemplo 1500.00' },
-          data: { type: 'string', description: 'Data do PIX no formato YYYY-MM-DD' },
+          data: { type: 'string', description: 'Data efetiva do PIX no formato YYYY-MM-DD, exatamente como aparece no comprovante. Se a data não estiver legível, devolva string vazia: nunca estime ou deduza a data.' },
           pagador: { type: 'string', description: 'Nome de quem enviou o PIX' },
           recebedor: { type: 'string', description: 'Nome de quem recebeu o PIX' },
           descricao: { type: 'string', description: 'Descrição ou mensagem do comprovante' },
           identificador: { type: 'string', description: 'Identificador ou ID da transação PIX (end-to-end), quando aparecer no comprovante' },
         },
-        required: ['valor', 'data'],
+        required: ['valor'],
       },
     });
 

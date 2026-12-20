@@ -3,6 +3,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertTriangle, CheckCircle2, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { dataLegivel } from '@/lib/conciliacaoPix';
 
 const money = (value) => (Number(value) || 0).toFixed(2);
 
@@ -53,12 +54,18 @@ export default function PixReceiptReview({
           />
         </Field>
 
-        <Field label="Data do pagamento">
+        <Field label="Data do depósito (Pix)">
           <Input
             type="date"
             value={form.data_pagamento}
             onChange={(e) => onChange({ data_pagamento: e.target.value })}
+            className={form.data_pagamento ? '' : 'border-amber-400'}
           />
+          {!form.data_pagamento && (
+            <p className="mt-1 text-[11px] font-bold text-amber-700">
+              Data não identificada no comprovante. Confira o recibo e informe antes de salvar.
+            </p>
+          )}
         </Field>
 
         <Field label="Mês de depósito">
@@ -67,6 +74,9 @@ export default function PixReceiptReview({
             value={form.mes_deposito}
             onChange={(e) => onChange({ mes_deposito: e.target.value })}
           />
+          <p className="mt-1 text-[11px] text-slate-500">
+            Data exata do Pix: {form.data_pagamento ? dataLegivel(form.data_pagamento) : 'não identificada'}
+          </p>
         </Field>
 
         <Field label="Médico">
@@ -149,6 +159,9 @@ export default function PixReceiptReview({
           <p className="text-sm font-black text-slate-900 flex items-center gap-2">
             {difference === 0 ? <CheckCircle2 size={16} className="text-green-600" /> : <AlertTriangle size={16} className="text-yellow-600" />}
             Depósito: {formatMonth(matched.mesCompetencia || matched.mes_competencia)} · previsto R$ {money(expected)}
+          </p>
+          <p className="text-xs font-bold text-slate-500">
+            Data do depósito (Pix): {form.data_pagamento ? dataLegivel(form.data_pagamento) : 'não identificada'}
           </p>
           <p className="text-sm text-slate-600">
             Já recebido: R$ {money(recebidoAnterior)} · este Pix: R$ {money(form.valor_pago)}

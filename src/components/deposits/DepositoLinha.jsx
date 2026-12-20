@@ -1,17 +1,11 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, FileText, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { STATUS_CONCILIACAO } from '@/lib/conciliacaoPix';
+import { STATUS_CONCILIACAO, dataLegivel, datasDosPagamentos } from '@/lib/conciliacaoPix';
 import BotaoComprovante from './BotaoComprovante';
 import { formatQuantity } from '@/lib/quantity';
 
 const moeda = (valor) => `R$ ${(Number(valor) || 0).toFixed(2)}`;
-
-const dataLegivel = (iso) => {
-  const partes = String(iso || '').slice(0, 10).split('-');
-  if (partes.length !== 3 || partes[0].length !== 4) return 'data não informada';
-  return `${partes[2]}/${partes[1]}/${partes[0]}`;
-};
 
 const COR_DIFERENCA = {
   a_receber: 'text-slate-500',
@@ -48,7 +42,14 @@ export default function DepositoLinha({ deposito, conciliacao, formatMonth, onHo
         </td>
         <td className="px-6 py-4 text-sm text-slate-600">{deposito.hospitalName || deposito.hospital_name}</td>
         <td className="px-6 py-4 text-sm text-slate-600">{formatMonth(deposito.mesCompetencia || deposito.mes_competencia)}</td>
-        <td className="px-6 py-4 text-sm text-slate-600">{formatMonth(deposito.mesDeposito || deposito.mes_deposito)}</td>
+        <td className="px-6 py-4 text-sm text-slate-600">
+          {formatMonth(deposito.mesDeposito || deposito.mes_deposito)}
+          {conciliacao.pagamentos.length > 0 && (
+            <p className="mt-1 text-[11px] font-bold text-slate-500">
+              Data do Pix: {datasDosPagamentos(conciliacao.pagamentos) || 'não identificada'}
+            </p>
+          )}
+        </td>
         <td className="px-6 py-4 text-sm text-right font-bold text-slate-900">{formatQuantity(deposito.numPlantoes || deposito.num_plantoes)}</td>
         <td className="px-6 py-4 text-sm text-right font-bold text-slate-900">{moeda(conciliacao.previsto)}</td>
         <td className="px-6 py-4 text-sm text-right font-bold text-blue-600">{moeda(conciliacao.recebido)}</td>
@@ -111,6 +112,11 @@ export default function DepositoLinha({ deposito, conciliacao, formatMonth, onHo
                   Competência {formatMonth(deposito.mesCompetencia || deposito.mes_competencia)} · depósito previsto{' '}
                   {formatMonth(deposito.mesDeposito || deposito.mes_deposito)}
                 </p>
+                {conciliacao.pagamentos.length > 0 && (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Data exata do depósito (Pix): {datasDosPagamentos(conciliacao.pagamentos) || 'não identificada'}
+                  </p>
+                )}
                 <p className="mt-1">
                   Previsto líquido <strong className="text-slate-800">{moeda(conciliacao.previsto)}</strong> · recebido líquido{' '}
                   <strong className="text-slate-800">{moeda(conciliacao.recebido)}</strong>
