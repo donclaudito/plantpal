@@ -343,7 +343,7 @@ Qualquer dúvida, estamos à disposição! 🙂`;
             </thead>
             <tbody className="divide-y divide-slate-200">
               {filteredDeposits.map((deposit, idx) => (
-                <tr key={idx} className="hover:bg-slate-50">
+                <tr key={idx} className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-700">
                   <td className="px-6 py-4 text-sm font-bold text-slate-900">{deposit.doctorName || deposit.doctor_name}</td>
                   <td className="px-6 py-4 text-sm text-slate-600">{deposit.hospitalName || deposit.hospital_name}</td>
                   <td className="px-6 py-4 text-sm text-slate-600">{formatMonth(deposit.mesCompetencia || deposit.mes_competencia)}</td>
