@@ -22,7 +22,7 @@ export default function PerguntasDescontos() {
           <Link
             key={pergunta}
             to={`/Assistente?pergunta=${encodeURIComponent(pergunta)}`}
-            className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700"
+            className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100 dark:hover:bg-blue-500/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
             {pergunta}
           </Link>
