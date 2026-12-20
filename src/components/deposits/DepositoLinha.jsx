@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, FileText, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { STATUS_CONCILIACAO } from '@/lib/conciliacaoPix';
+import BotaoComprovante from './BotaoComprovante';
 import { formatQuantity } from '@/lib/quantity';
 
 const moeda = (valor) => `R$ ${(Number(valor) || 0).toFixed(2)}`;
@@ -90,11 +91,12 @@ export default function DepositoLinha({ deposito, conciliacao, formatMonth, onHo
               </Button>
             </label>
             {comprovantes.length > 0 && (
-              <Button size="sm" variant="outline" asChild>
-                <a href={comprovantes[comprovantes.length - 1].comprovante_url} target="_blank" rel="noreferrer">
-                  Ver Comprovante
-                </a>
-              </Button>
+              <BotaoComprovante
+                valor={comprovantes[comprovantes.length - 1].comprovante_url}
+                className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                Ver Comprovante
+              </BotaoComprovante>
             )}
           </div>
         </td>
@@ -128,14 +130,12 @@ export default function DepositoLinha({ deposito, conciliacao, formatMonth, onHo
                         {pagamento.identificador && <span className="text-xs text-slate-500">· ID {pagamento.identificador}</span>}
                         {pagamento.legado && <span className="text-xs text-slate-500">· registro anterior</span>}
                         {pagamento.comprovante_url && (
-                          <a
-                            href={pagamento.comprovante_url}
-                            target="_blank"
-                            rel="noreferrer"
+                          <BotaoComprovante
+                            valor={pagamento.comprovante_url}
                             className="ml-auto text-xs font-bold text-blue-600 underline"
                           >
                             Ver comprovante
-                          </a>
+                          </BotaoComprovante>
                         )}
                       </li>
                     ))}

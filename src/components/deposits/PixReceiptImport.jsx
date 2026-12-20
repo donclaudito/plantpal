@@ -24,8 +24,8 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
     setConfirmNew(false);
     setConfirmDuplicate(false);
     try {
-      const { file_url } = await base44.integrations.Core.UploadPublicFile({ file });
-      const response = await base44.functions.invoke('extractPixReceipt', { file_url });
+      const { file_uri } = await base44.integrations.Core.UploadPrivateFile({ file });
+      const response = await base44.functions.invoke('extractPixReceipt', { file_uri });
       const extracted = response.data?.data || {};
       const valor = Number(extracted.valor) || 0;
       const dataPagamento = toIsoDate(extracted.data) || today();
@@ -47,7 +47,7 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
         pagador: extracted.pagador || '',
         recebedor: extracted.recebedor || '',
         descricao: extracted.descricao || '',
-        file_url,
+        file_uri,
       });
       if (!valor) setError('Valor não identificado no recibo. Informe manualmente para calcular a entrada.');
       setStatus('review');
@@ -133,7 +133,7 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
       pagador: form.pagador || '',
       recebedor: form.recebedor || '',
       descricao: form.descricao || '',
-      comprovante_url: form.file_url,
+      comprovante_url: form.file_uri,
       origem: 'importacao',
     };
 
@@ -152,7 +152,7 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
         <div>
           <h2 className="text-lg font-black text-slate-900">Importar recibo PIX</h2>
           <p className="text-sm text-slate-500">
-            Envie um comprovante por vez; os dados são extraídos e você confere antes de registrar o recebimento.
+            Envie um comprovante por vez; os dados são extraídos e você confere antes de registrar o recebimento. O arquivo fica em armazenamento privado e só abre por link temporário.
           </p>
         </div>
         <Button variant="ghost" size="icon" onClick={onClose} aria-label="Fechar">

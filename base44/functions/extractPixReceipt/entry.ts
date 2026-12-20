@@ -6,13 +6,24 @@ export default async function (req) {
     const user = await base44.auth.me().catch((e) => (e.status === 401 ? null : Promise.reject(e)));
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const { file_url } = await req.json().catch(() => ({}));
-    if (!file_url || typeof file_url !== 'string' || !/^https:\/\//.test(file_url)) {
-      return Response.json({ error: 'file_url é obrigatório' }, { status: 400 });
+    const { file_uri, file_url } = await req.json().catch(() => ({}));
+
+    // O comprovante fica em armazenamento privado: o link é assinado aqui, no servidor,
+    // apenas para o usuário autenticado que enviou o arquivo.
+    let alvo = typeof file_url === 'string' ? file_url : '';
+    if (file_uri) {
+      if (typeof file_uri !== 'string' || /^https?:\/\//i.test(file_uri)) {
+        return Response.json({ error: 'file_uri inválido' }, { status: 400 });
+      }
+      const assinado = await base44.asServiceRole.integrations.Core.CreateFileSignedUrl({ file_uri, expires_in: 600 });
+      alvo = assinado.signed_url;
+    }
+    if (!alvo || !/^https:\/\//.test(alvo)) {
+      return Response.json({ error: 'file_uri é obrigatório' }, { status: 400 });
     }
 
     const result = await base44.asServiceRole.integrations.Core.ExtractDataFromUploadedFile({
-      file_url,
+      file_url: alvo,
       json_schema: {
         type: 'object',
         properties: {

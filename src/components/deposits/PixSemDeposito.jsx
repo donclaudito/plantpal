@@ -1,5 +1,6 @@
 import React from 'react';
 import { Info } from 'lucide-react';
+import BotaoComprovante from './BotaoComprovante';
 
 const moeda = (valor) => `R$ ${(Number(valor) || 0).toFixed(2)}`;
 
@@ -31,9 +32,9 @@ export default function PixSemDeposito({ pagamentos, formatMonth }) {
             <span className="text-xs text-slate-500">· Pix em {dataLegivel(pagamento.data_pagamento)}</span>
             {pagamento.identificador && <span className="text-xs text-slate-500">· ID {pagamento.identificador}</span>}
             {pagamento.comprovante_url && (
-              <a href={pagamento.comprovante_url} target="_blank" rel="noreferrer" className="ml-auto text-xs font-bold text-blue-600 underline">
+              <BotaoComprovante valor={pagamento.comprovante_url} className="ml-auto text-xs font-bold text-blue-600 underline">
                 Ver comprovante
-              </a>
+              </BotaoComprovante>
             )}
           </li>
         ))}

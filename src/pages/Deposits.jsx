@@ -82,7 +82,7 @@ export default function Deposits() {
   const handlePixUpload = async (deposito, file) => {
     setUploadingPix(deposito);
     try {
-      const { file_url } = await base44.integrations.Core.UploadPublicFile({ file });
+      const { file_uri } = await base44.integrations.Core.UploadPrivateFile({ file });
       const conciliacao = conciliarDeposito(deposito, pagamentos);
       const valor = conciliacao.saldoRestante > 0 ? conciliacao.saldoRestante : conciliacao.previsto;
       await base44.entities.PagamentoPix.create({
@@ -96,7 +96,7 @@ export default function Deposits() {
         mes_deposito: deposito.mesDeposito || deposito.mes_deposito,
         valor,
         data_pagamento: new Date().toISOString().slice(0, 10),
-        comprovante_url: file_url,
+        comprovante_url: file_uri,
         origem: 'manual',
       });
       queryClient.invalidateQueries({ queryKey: ['pagamentos-pix'] });
