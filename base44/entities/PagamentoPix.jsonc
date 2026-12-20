@@ -4,7 +4,7 @@
   "properties": {
     "deposit_key": {
       "type": "string",
-      "description": "Chave de liga\u00e7\u00e3o ao dep\u00f3sito previsto (m\u00e9dico|hospital|compet\u00eancia)"
+      "description": "Chave de liga\u00e7\u00e3o ao dep\u00f3sito previsto (m\u00e9dico|hospital|compet\u00eancia). Vazia quando o comprovante est\u00e1 a revisar."
     },
     "deposit_id": {
       "type": "string",
@@ -62,7 +62,37 @@
     },
     "comprovante_url": {
       "type": "string",
-      "description": "URL do comprovante enviado"
+      "description": "Refer\u00eancia privada (file_uri) do comprovante enviado"
+    },
+    "tipo": {
+      "type": "string",
+      "enum": [
+        "recebido",
+        "enviado"
+      ],
+      "enumColors": [
+        "green",
+        "red"
+      ],
+      "default": "recebido",
+      "description": "Pix recebido (entra na receita) ou enviado (nunca entra na receita)"
+    },
+    "status_revisao": {
+      "type": "string",
+      "enum": [
+        "conciliado",
+        "a_revisar"
+      ],
+      "enumColors": [
+        "green",
+        "yellow"
+      ],
+      "default": "conciliado",
+      "description": "Conciliado automaticamente ou salvo para revis\u00e3o (n\u00e3o soma ao recebido)"
+    },
+    "motivo_revisao": {
+      "type": "string",
+      "description": "Motivo pelo qual o comprovante ficou a revisar"
     },
     "origem": {
       "type": "string",
@@ -70,18 +100,16 @@
         "importacao",
         "manual"
       ],
+      "enumColors": [
+        "blue",
+        "gray"
+      ],
       "default": "importacao",
       "description": "Como o recebimento foi registrado"
     }
   },
   "required": [
-    "doctor_id",
-    "doctor_name",
-    "hospital_id",
-    "hospital_name",
-    "mes_competencia",
-    "valor",
-    "data_pagamento"
+    "valor"
   ],
   "rls": {
     "create": {

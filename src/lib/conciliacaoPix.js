@@ -44,12 +44,18 @@ const pagamentoLegado = (deposito) => {
   };
 };
 
+// Comprovantes "A revisar" e Pix enviados nunca entram na conciliação.
+export const contabilizaPagamento = (pagamento) =>
+  pagamento?.tipo !== 'enviado' &&
+  pagamento?.status_revisao !== 'a_revisar';
+
 // Recebimentos confirmados do depósito, do mais antigo para o mais recente.
 // Registros de depósito antigos, sem Pix detalhado, continuam a aparecer como
 // um único recebimento já registrado.
 export function pagamentosDoDeposito(pagamentos, deposito) {
   const chave = chaveDeposito(deposito);
   const encontrados = (pagamentos || [])
+    .filter(contabilizaPagamento)
     .filter((pagamento) => chaveDeposito(pagamento) === chave)
     .sort((a, b) => String(a.data_pagamento || '').localeCompare(String(b.data_pagamento || '')));
   if (encontrados.length) return encontrados;
@@ -111,5 +117,7 @@ export function possivelDuplicata(pagamentos, candidato) {
 // Pix confirmados que não têm nenhum depósito previsto com a mesma chave.
 export function pagamentosSemDeposito(pagamentos, depositos) {
   const chaves = new Set((depositos || []).map(chaveDeposito));
-  return (pagamentos || []).filter((pagamento) => !chaves.has(chaveDeposito(pagamento)));
+  return (pagamentos || [])
+    .filter(contabilizaPagamento)
+    .filter((pagamento) => !chaves.has(chaveDeposito(pagamento)));
 }

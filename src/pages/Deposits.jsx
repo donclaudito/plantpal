@@ -10,6 +10,7 @@ import { formatQuantity } from '@/lib/quantity';
 import PixReceiptImport from '@/components/deposits/PixReceiptImport';
 import DepositoLinha from '@/components/deposits/DepositoLinha';
 import PixSemDeposito from '@/components/deposits/PixSemDeposito';
+import ComprovantesARevisar from '@/components/deposits/ComprovantesARevisar';
 import { chaveDeposito, conciliarDeposito, pagamentosSemDeposito } from '@/lib/conciliacaoPix';
 import { MEDICO_PADRAO } from '@/lib/defaultDoctor';
 
@@ -20,6 +21,7 @@ const FILTROS_STATUS = [
   { valor: 'parcial', rotulo: 'Parciais' },
   { valor: 'pago', rotulo: 'Pagos' },
   { valor: 'pago_diferenca', rotulo: 'Pagos com diferença' },
+  { valor: 'revisar', rotulo: 'A revisar' },
 ];
 
 export default function Deposits() {
@@ -98,7 +100,13 @@ export default function Deposits() {
   const filteredDeposits = depositsData.filter(d => (filtrosAplicados.competencia === 'all' || d.mesCompetencia === filtrosAplicados.competencia) && (filtrosAplicados.deposito === 'all' || d.mesDeposito === filtrosAplicados.deposito));
 
   const registrarPagamentoPix = async (payload) => {
-    await base44.entities.PagamentoPix.create(payload);
+    const criado = await base44.entities.PagamentoPix.create(payload);
+    queryClient.invalidateQueries({ queryKey: ['pagamentos-pix'] });
+    return criado;
+  };
+
+  const atualizarPagamentoPix = async (id, payload) => {
+    await base44.entities.PagamentoPix.update(id, payload);
     queryClient.invalidateQueries({ queryKey: ['pagamentos-pix'] });
   };
 
@@ -299,6 +307,7 @@ Qualquer dúvida, estamos à disposição! 🙂`;
           pagamentos={pagamentos}
           formatMonth={formatMonth}
           onSave={registrarPagamentoPix}
+          onUpdate={atualizarPagamentoPix}
           onClose={() => setShowImport(false)}
         />
       )}
@@ -364,6 +373,17 @@ Qualquer dúvida, estamos à disposição! 🙂`;
         </div>
       </div>
 
+      {filtrosAplicados.status === 'revisar' ? (
+        <ComprovantesARevisar
+          pagamentos={pagamentos}
+          doctors={doctors}
+          hospitals={hospitals}
+          competencias={availableCompetencias}
+          depositsData={depositsData}
+          formatMonth={formatMonth}
+          onUpdate={atualizarPagamentoPix}
+        />
+      ) : (
       <div className="bg-white rounded-2xl border border-slate-200 shadow-md overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -406,6 +426,7 @@ Qualquer dúvida, estamos à disposição! 🙂`;
           </table>
         </div>
       </div>
+      )}
 
       <PixSemDeposito pagamentos={pixSemDeposito} formatMonth={formatMonth} />
 

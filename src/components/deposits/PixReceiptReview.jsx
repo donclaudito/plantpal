@@ -125,6 +125,18 @@ export default function PixReceiptReview({
             placeholder="ID / end-to-end do comprovante"
           />
         </Field>
+
+        <Field label="Tipo de Pix">
+          <select
+            value={form.tipo || ''}
+            onChange={(e) => onChange({ tipo: e.target.value })}
+            className="w-full h-9 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            <option value="recebido">Recebido (entra na receita)</option>
+            <option value="enviado">Enviado (não é receita)</option>
+            <option value="">Não confirmado</option>
+          </select>
+        </Field>
       </div>
 
       {duplicata && (
