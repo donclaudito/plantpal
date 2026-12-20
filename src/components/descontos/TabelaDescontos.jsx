@@ -46,7 +46,7 @@ export default function TabelaDescontos({ itens }) {
                 }}
                 tabIndex={0}
                 aria-expanded={aberto === item.id}
-                className={`cursor-pointer align-top hover:bg-slate-50 dark:hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${aberto === item.id ? 'bg-slate-50' : ''}`}
+                className={`cursor-pointer align-top hover:bg-slate-50 dark:hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${aberto === item.id ? 'bg-slate-50 dark:bg-slate-700/70' : ''}`}
               >
                 <Celula className="whitespace-nowrap text-slate-600">
                   <span className="flex items-center gap-1">
