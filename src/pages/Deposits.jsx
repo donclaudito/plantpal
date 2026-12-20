@@ -13,6 +13,15 @@ import PixSemDeposito from '@/components/deposits/PixSemDeposito';
 import { chaveDeposito, conciliarDeposito, pagamentosSemDeposito } from '@/lib/conciliacaoPix';
 import { MEDICO_PADRAO } from '@/lib/defaultDoctor';
 
+// Filtro pelo status da conciliação entre o líquido previsto e os Pix recebidos.
+const FILTROS_STATUS = [
+  { valor: 'all', rotulo: 'Todos' },
+  { valor: 'pendente', rotulo: 'Pendentes' },
+  { valor: 'parcial', rotulo: 'Parciais' },
+  { valor: 'pago', rotulo: 'Pagos' },
+  { valor: 'pago_diferenca', rotulo: 'Pagos com diferença' },
+];
+
 export default function Deposits() {
   const queryClient = useQueryClient();
   const currentDate = new Date();
@@ -23,6 +32,7 @@ export default function Deposits() {
   const [filterHospital, setFilterHospital] = useState('all');
   const [filterCompetencia, setFilterCompetencia] = useState(`${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`);
   const [filterDeposito, setFilterDeposito] = useState('all');
+  const [filterStatus, setFilterStatus] = useState('all');
   const [selectedDeposit, setSelectedDeposit] = useState(null);
   const [holeritePdfUrl, setHoleritePdfUrl] = useState(null);
   const [showAdminPrompt, setShowAdminPrompt] = useState(false);
@@ -212,6 +222,13 @@ Qualquer dúvida, estamos à disposição! 🙂`;
     return mapa;
   }, [filteredDeposits, pagamentos]);
 
+  const depositsVisiveis = useMemo(
+    () => filteredDeposits.filter((deposito) => filterStatus === 'all' || conciliacoes[chaveDeposito(deposito)]?.status === filterStatus),
+    [filteredDeposits, conciliacoes, filterStatus]
+  );
+
+  const rotuloStatus = FILTROS_STATUS.find((item) => item.valor === filterStatus)?.rotulo || '';
+
   const pixSemDeposito = useMemo(
     () => pagamentosSemDeposito(pagamentos, filteredDeposits),
     [pagamentos, filteredDeposits]
@@ -276,7 +293,7 @@ Qualquer dúvida, estamos à disposição! 🙂`;
 
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-md">
         <h2 className="text-lg font-black text-slate-900 mb-4">Filtros</h2>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
           <div>
             <label className="block text-xs font-black text-slate-600 uppercase mb-2">Médico</label>
             <Select value={filterDoctor} onValueChange={setFilterDoctor}>
@@ -336,6 +353,20 @@ Qualquer dúvida, estamos à disposição! 🙂`;
               </SelectContent>
             </Select>
           </div>
+
+          <div>
+            <label className="block text-xs font-black text-slate-600 uppercase mb-2">Status</label>
+            <Select value={filterStatus} onValueChange={setFilterStatus}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {FILTROS_STATUS.map(item => (
+                  <SelectItem key={item.valor} value={item.valor}>{item.rotulo}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </div>
 
@@ -357,7 +388,7 @@ Qualquer dúvida, estamos à disposição! 🙂`;
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {filteredDeposits.map((deposit) => (
+              {depositsVisiveis.map((deposit) => (
                 <DepositoLinha
                   key={chaveDeposito(deposit)}
                   deposito={deposit}
@@ -368,10 +399,12 @@ Qualquer dúvida, estamos à disposição! 🙂`;
                   uploading={uploadingPix === deposit}
                 />
               ))}
-              {filteredDeposits.length === 0 && (
+              {depositsVisiveis.length === 0 && (
                 <tr>
-                  <td colSpan="10" className="px-6 py-12 text-center text-slate-400">
-                    Nenhum depósito encontrado para os filtros selecionados
+                  <td colSpan="10" className="px-6 py-12 text-center text-slate-500">
+                    {filterStatus === 'all'
+                      ? 'Nenhum depósito encontrado para os filtros selecionados'
+                      : `Nenhum depósito com status “${rotuloStatus}” para os filtros selecionados`}
                   </td>
                 </tr>
               )}
