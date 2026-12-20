@@ -4,15 +4,16 @@ import { Button } from '@/components/ui/button';
 import { Upload, Loader2, X, CheckCircle, AlertTriangle } from 'lucide-react';
 import PixReceiptReview from './PixReceiptReview';
 import { bestMatchName, hospitalCandidates, monthFromDate, toIsoDate } from '@/lib/pixMatch';
+import { chaveDeposito, conciliarDeposito, possivelDuplicata } from '@/lib/conciliacaoPix';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-export default function PixReceiptImport({ doctors, hospitals, competencias, depositsData, onSave, formatMonth, onClose }) {
+export default function PixReceiptImport({ doctors, hospitals, competencias, depositsData, pagamentos = [], onSave, formatMonth, onClose }) {
   const [status, setStatus] = useState('idle');
   const [error, setError] = useState(null);
   const [form, setForm] = useState(null);
-  const [confirmReplace, setConfirmReplace] = useState(false);
   const [confirmNew, setConfirmNew] = useState(false);
+  const [confirmDuplicate, setConfirmDuplicate] = useState(false);
 
   const update = (patch) => setForm((prev) => ({ ...prev, ...patch }));
 
@@ -20,8 +21,8 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
     setStatus('extracting');
     setError(null);
     setForm(null);
-    setConfirmReplace(false);
     setConfirmNew(false);
+    setConfirmDuplicate(false);
     try {
       const { file_url } = await base44.integrations.Core.UploadPublicFile({ file });
       const response = await base44.functions.invoke('extractPixReceipt', { file_url });
@@ -42,6 +43,7 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
         hospital_id: hospital?.id || '',
         mes_competencia: monthFromDate(dataPagamento),
         mes_deposito: monthFromDate(dataPagamento),
+        identificador: extracted.identificador || '',
         pagador: extracted.pagador || '',
         recebedor: extracted.recebedor || '',
         descricao: extracted.descricao || '',
@@ -62,7 +64,8 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
         (deposit.mesCompetencia || deposit.mes_competencia) === form.mes_competencia)
     : null;
 
-  const alreadyRegistered = Boolean(matched && (matched.comprovante_pix || matched.status === 'Pago'));
+  const conciliacaoAtual = matched ? conciliarDeposito(matched, pagamentos) : null;
+  const recebidoAnterior = conciliacaoAtual?.recebido || 0;
 
   const textoRecibo = form ? [form.pagador, form.recebedor, form.descricao].filter(Boolean).join(' ') : '';
   const sugestoesHospital = form ? hospitalCandidates(hospitals, textoRecibo).map((item) => item.hospital) : [];
@@ -75,6 +78,17 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
         (deposit.mesCompetencia || deposit.mes_competencia) === form.mes_competencia)
     : [];
 
+  const duplicata = form
+    ? possivelDuplicata(pagamentos, {
+        doctor_id: form.doctor_id,
+        hospital_id: form.hospital_id,
+        mes_competencia: form.mes_competencia,
+        valor: Number(form.valor_pago) || 0,
+        data_pagamento: form.data_pagamento,
+        identificador: form.identificador,
+      })
+    : null;
+
   const save = async () => {
     if (!form) return;
     if (!(Number(form.valor_pago) > 0)) {
@@ -85,12 +99,12 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
       setError('Selecione médico, hospital e mês de competência.');
       return;
     }
-    if (alreadyRegistered && !confirmReplace) {
-      setError('Este depósito já está registrado. Marque a confirmação para substituir os dados.');
+    if (duplicata && !confirmDuplicate) {
+      setError('Já existe um Pix com estes dados. Confirme abaixo se não for duplicado.');
       return;
     }
     if (!matched && !confirmNew) {
-      setError('Confirme a criação de um novo registro antes de salvar.');
+      setError('Confirme o registro deste Pix sem depósito previsto correspondente.');
       return;
     }
 
@@ -98,31 +112,36 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
     setStatus('saving');
     const doctor = doctors.find((item) => item.id === form.doctor_id);
     const hospital = hospitals.find((item) => item.id === form.hospital_id);
+    const chave = chaveDeposito({
+      doctor_id: form.doctor_id,
+      hospital_id: form.hospital_id,
+      mes_competencia: form.mes_competencia,
+    });
 
     const payload = {
+      deposit_key: chave,
+      deposit_id: matched?.id || '',
       doctor_id: form.doctor_id,
       doctor_name: doctor?.full_name || '',
       hospital_id: form.hospital_id,
       hospital_name: hospital?.name || '',
       mes_competencia: form.mes_competencia,
-      mes_deposito: form.mes_deposito || form.mes_competencia,
-      num_plantoes: matched ? matched.numPlantoes ?? matched.num_plantoes ?? 0 : 0,
-      valor_bruto: matched ? matched.valorBruto ?? matched.valor_bruto ?? 0 : Number(form.valor_pago),
-      valor_descontos: matched ? matched.valorDescontos ?? matched.valor_descontos ?? 0 : 0,
-      valor_liquido: matched ? matched.valorLiquido ?? matched.valor_liquido ?? 0 : Number(form.valor_pago),
-      descontos_detalhados: matched?.descontosDetalhados || matched?.descontos_detalhados || [],
-      valor_pago: Number(form.valor_pago),
-      comprovante_pix: form.file_url,
-      status: 'Pago',
+      mes_deposito: form.mes_deposito || matched?.mesDeposito || matched?.mes_deposito || '',
+      valor: Number(form.valor_pago),
       data_pagamento: form.data_pagamento || today(),
+      identificador: form.identificador || '',
+      pagador: form.pagador || '',
+      recebedor: form.recebedor || '',
+      descricao: form.descricao || '',
+      comprovante_url: form.file_url,
+      origem: 'importacao',
     };
-    if (matched?.id) payload.id = matched.id;
 
     try {
       await onSave(payload);
       setStatus('saved');
     } catch (err) {
-      setError(err?.message || 'Não foi possível salvar o depósito.');
+      setError(err?.message || 'Não foi possível registrar este Pix.');
       setStatus('review');
     }
   };
@@ -132,7 +151,9 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
       <div className="flex justify-between items-start gap-4">
         <div>
           <h2 className="text-lg font-black text-slate-900">Importar recibo PIX</h2>
-          <p className="text-sm text-slate-500">Envie um comprovante por vez; os dados são extraídos e você confere antes de salvar.</p>
+          <p className="text-sm text-slate-500">
+            Envie um comprovante por vez; os dados são extraídos e você confere antes de registrar o recebimento.
+          </p>
         </div>
         <Button variant="ghost" size="icon" onClick={onClose} aria-label="Fechar">
           <X size={18} />
@@ -176,25 +197,27 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
             sugestoes={sugestoesHospital}
             textoRecibo={textoRecibo}
             formatMonth={formatMonth}
+            recebidoAnterior={recebidoAnterior}
+            duplicata={duplicata}
           />
 
-          {alreadyRegistered && (
+          {duplicata && (
             <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input type="checkbox" checked={confirmReplace} onChange={(e) => setConfirmReplace(e.target.checked)} />
-              Confirmo substituir o registro de depósito existente
+              <input type="checkbox" checked={confirmDuplicate} onChange={(e) => setConfirmDuplicate(e.target.checked)} />
+              Confirmo que este Pix é um recebimento diferente e não uma duplicata
             </label>
           )}
 
           {!matched && (
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <input type="checkbox" checked={confirmNew} onChange={(e) => setConfirmNew(e.target.checked)} />
-              Confirmo criar um novo registro de depósito com este comprovante
+              Confirmo registrar este Pix sem depósito previsto correspondente
             </label>
           )}
 
           <div className="flex gap-2 flex-wrap">
             <Button onClick={save} disabled={status === 'saving'} className="bg-green-600 hover:bg-green-700">
-              {status === 'saving' ? 'Salvando...' : 'Confirmar e registrar entrada'}
+              {status === 'saving' ? 'Salvando...' : 'Confirmar recebimento'}
             </Button>
             <Button variant="outline" onClick={() => { setStatus('idle'); setForm(null); setError(null); }}>
               Enviar outro recibo
@@ -206,7 +229,7 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
       {status === 'saved' && (
         <div className="flex items-center gap-3 rounded-xl bg-green-50 border border-green-200 p-4">
           <CheckCircle size={18} className="text-green-600" />
-          <span className="text-sm font-bold text-green-800">Entrada registrada com o comprovante anexado.</span>
+          <span className="text-sm font-bold text-green-800">Recebimento registrado com o comprovante anexado.</span>
           <Button size="sm" variant="outline" onClick={() => { setStatus('idle'); setForm(null); setError(null); }}>
             Importar outro
           </Button>

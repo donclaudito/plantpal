@@ -21,6 +21,7 @@ export default async function (req) {
           pagador: { type: 'string', description: 'Nome de quem enviou o PIX' },
           recebedor: { type: 'string', description: 'Nome de quem recebeu o PIX' },
           descricao: { type: 'string', description: 'Descrição ou mensagem do comprovante' },
+          identificador: { type: 'string', description: 'Identificador ou ID da transação PIX (end-to-end), quando aparecer no comprovante' },
         },
         required: ['valor', 'data'],
       },

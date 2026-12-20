@@ -26,10 +26,14 @@ export default function PixReceiptReview({
   sugestoes = [],
   textoRecibo = '',
   formatMonth,
+  recebidoAnterior = 0,
+  duplicata = null,
 }) {
   const competenceOptions = Array.from(new Set([...(competencias || []), form.mes_competencia].filter(Boolean)));
   const expected = matched ? matched.valorLiquido ?? matched.valor_liquido ?? 0 : null;
-  const difference = expected === null ? 0 : Math.round(((Number(form.valor_pago) || 0) - expected) * 100) / 100;
+  const totalRecebido = Math.round(((Number(recebidoAnterior) || 0) + (Number(form.valor_pago) || 0)) * 100) / 100;
+  const difference = expected === null ? 0 : Math.round((totalRecebido - expected) * 100) / 100;
+  const saldoRestante = expected === null ? 0 : Math.max(Math.round((expected - totalRecebido) * 100) / 100, 0);
   const nomeHospital = (deposit) =>
     deposit.hospitalName || deposit.hospital_name ||
     hospitals.find((hospital) => hospital.id === (deposit.hospitalId || deposit.hospital_id))?.name ||
@@ -103,7 +107,28 @@ export default function PixReceiptReview({
             </SelectContent>
           </Select>
         </Field>
+
+        <Field label="Identificador da transação (opcional)">
+          <Input
+            value={form.identificador || ''}
+            onChange={(e) => onChange({ identificador: e.target.value })}
+            placeholder="ID / end-to-end do comprovante"
+          />
+        </Field>
       </div>
+
+      {duplicata && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <p className="text-sm font-black text-amber-800 flex items-center gap-2">
+            <AlertTriangle size={16} className="text-amber-600" />
+            Possível Pix duplicado
+          </p>
+          <p className="mt-1 text-sm text-amber-800">
+            Já existe um recebimento com {duplicata.identificador ? 'o mesmo identificador' : 'o mesmo médico, hospital, competência, valor e data'}
+            {duplicata.data_pagamento ? ` (${duplicata.data_pagamento})` : ''}. Confirme abaixo apenas se for um recebimento diferente.
+          </p>
+        </div>
+      )}
 
       {(form.pagador || form.recebedor) && (
         <p className="text-xs text-slate-500 flex items-center gap-2">
@@ -126,11 +151,16 @@ export default function PixReceiptReview({
             Depósito: {formatMonth(matched.mesCompetencia || matched.mes_competencia)} · previsto R$ {money(expected)}
           </p>
           <p className="text-sm text-slate-600">
-            Recebido no recibo: R$ {money(form.valor_pago)}
-            {difference !== 0 && ` · diferença de R$ ${money(Math.abs(difference))} ${difference < 0 ? 'a menos' : 'a mais'}`}
+            Já recebido: R$ {money(recebidoAnterior)} · este Pix: R$ {money(form.valor_pago)}
           </p>
-          {matched.comprovante_pix && (
-            <p className="text-xs text-slate-600">Este depósito já possui um comprovante registrado.</p>
+          <p className="text-sm text-slate-600">
+            Total recebido: <strong className="text-slate-800">R$ {money(totalRecebido)}</strong>
+            {difference === 0
+              ? ' · pago conforme previsto'
+              : ` · ${difference > 0 ? 'recebido a mais' : 'recebido a menos'} de R$ ${money(Math.abs(difference))}`}
+          </p>
+          {saldoRestante > 0 && (
+            <p className="text-xs font-bold text-amber-700">Saldo restante a receber: R$ {money(saldoRestante)}</p>
           )}
         </div>
       ) : (

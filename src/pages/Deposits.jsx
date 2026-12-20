@@ -1,13 +1,16 @@
 import React, { useState, useMemo } from 'react';
 import { base44 } from '@/api/base44Client';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { FileText, Upload, CheckCircle, XCircle, MessageSquare } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Upload, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import jsPDF from 'jspdf';
 import { formatQuantity } from '@/lib/quantity';
 import PixReceiptImport from '@/components/deposits/PixReceiptImport';
+import DepositoLinha from '@/components/deposits/DepositoLinha';
+import PixSemDeposito from '@/components/deposits/PixSemDeposito';
+import { chaveDeposito, conciliarDeposito, pagamentosSemDeposito } from '@/lib/conciliacaoPix';
 import { MEDICO_PADRAO } from '@/lib/defaultDoctor';
 
 export default function Deposits() {
@@ -58,6 +61,12 @@ export default function Deposits() {
     enabled: !!user,
   });
 
+  const { data: pagamentos = [] } = useQuery({
+    queryKey: ['pagamentos-pix', user?.email],
+    queryFn: () => base44.entities.PagamentoPix.list('-data_pagamento'),
+    enabled: !!user,
+  });
+
   const depositsData = useMemo(() => (financialData?.deposits || []).map(calc => {
     const saved = savedDeposits.find(s => s.doctor_id === calc.doctorId && s.hospital_id === calc.hospitalId && s.mes_competencia === calc.mesCompetencia);
     return saved ? { ...calc, ...saved, isSaved: true } : { ...calc, isSaved: false };
@@ -65,45 +74,35 @@ export default function Deposits() {
 
   const filteredDeposits = depositsData.filter(d => (filterCompetencia === 'all' || d.mesCompetencia === filterCompetencia) && (filterDeposito === 'all' || d.mesDeposito === filterDeposito));
 
-  const createOrUpdateDepositMutation = useMutation({
-    mutationFn: (depositData) => {
-      if (depositData.id) {
-        return base44.entities.Deposit.update(depositData.id, depositData);
-      }
-      return base44.entities.Deposit.create(depositData);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['deposits'] });
-    },
-  });
+  const registrarPagamentoPix = async (payload) => {
+    await base44.entities.PagamentoPix.create(payload);
+    queryClient.invalidateQueries({ queryKey: ['pagamentos-pix'] });
+  };
 
-  const handlePixUpload = async (deposit, file) => {
-    setUploadingPix(deposit);
-    const { file_url } = await base44.integrations.Core.UploadFile({ file });
-    
-    const depositData = {
-      doctor_id: deposit.doctorId || deposit.doctor_id,
-      doctor_name: deposit.doctorName || deposit.doctor_name,
-      hospital_id: deposit.hospitalId || deposit.hospital_id,
-      hospital_name: deposit.hospitalName || deposit.hospital_name,
-      mes_competencia: deposit.mesCompetencia || deposit.mes_competencia,
-      mes_deposito: deposit.mesDeposito || deposit.mes_deposito,
-      num_plantoes: deposit.numPlantoes || deposit.num_plantoes,
-      valor_bruto: deposit.valorBruto ?? deposit.valor_bruto,
-      valor_descontos: deposit.valorDescontos ?? deposit.valor_descontos,
-      valor_liquido: deposit.valorLiquido ?? deposit.valor_liquido,
-      descontos_detalhados: deposit.descontosDetalhados || deposit.descontos_detalhados,
-      comprovante_pix: file_url,
-      status: 'Pago',
-      data_pagamento: new Date().toISOString().split('T')[0],
-    };
-
-    if (deposit.id) {
-      depositData.id = deposit.id;
+  const handlePixUpload = async (deposito, file) => {
+    setUploadingPix(deposito);
+    try {
+      const { file_url } = await base44.integrations.Core.UploadPublicFile({ file });
+      const conciliacao = conciliarDeposito(deposito, pagamentos);
+      const valor = conciliacao.saldoRestante > 0 ? conciliacao.saldoRestante : conciliacao.previsto;
+      await base44.entities.PagamentoPix.create({
+        deposit_key: chaveDeposito(deposito),
+        deposit_id: deposito.id || '',
+        doctor_id: deposito.doctorId || deposito.doctor_id,
+        doctor_name: deposito.doctorName || deposito.doctor_name,
+        hospital_id: deposito.hospitalId || deposito.hospital_id,
+        hospital_name: deposito.hospitalName || deposito.hospital_name,
+        mes_competencia: deposito.mesCompetencia || deposito.mes_competencia,
+        mes_deposito: deposito.mesDeposito || deposito.mes_deposito,
+        valor,
+        data_pagamento: new Date().toISOString().slice(0, 10),
+        comprovante_url: file_url,
+        origem: 'manual',
+      });
+      queryClient.invalidateQueries({ queryKey: ['pagamentos-pix'] });
+    } finally {
+      setUploadingPix(null);
     }
-
-    createOrUpdateDepositMutation.mutate(depositData);
-    setUploadingPix(null);
   };
 
   const generateHolerite = (deposit) => {
@@ -205,6 +204,19 @@ Qualquer dúvida, estamos à disposição! 🙂`;
     setAdminPassword('');
   };
 
+  const conciliacoes = useMemo(() => {
+    const mapa = {};
+    filteredDeposits.forEach((deposito) => {
+      mapa[chaveDeposito(deposito)] = conciliarDeposito(deposito, pagamentos);
+    });
+    return mapa;
+  }, [filteredDeposits, pagamentos]);
+
+  const pixSemDeposito = useMemo(
+    () => pagamentosSemDeposito(pagamentos, filteredDeposits),
+    [pagamentos, filteredDeposits]
+  );
+
   const availableCompetencias = financialData?.availableMonths || [];
 
   const availableDepositos = useMemo(() => {
@@ -255,8 +267,9 @@ Qualquer dúvida, estamos à disposição! 🙂`;
           hospitals={hospitals}
           competencias={availableCompetencias}
           depositsData={depositsData}
+          pagamentos={pagamentos}
           formatMonth={formatMonth}
-          onSave={(payload) => createOrUpdateDepositMutation.mutateAsync(payload)}
+          onSave={registrarPagamentoPix}
           onClose={() => setShowImport(false)}
         />
       )}
@@ -336,91 +349,28 @@ Qualquer dúvida, estamos à disposição! 🙂`;
                 <th className="px-6 py-4 text-left text-xs font-black text-slate-600 uppercase">Competência</th>
                 <th className="px-6 py-4 text-left text-xs font-black text-slate-600 uppercase">Depósito</th>
                 <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Nº Plantões</th>
-                <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Valor Líquido</th>
+                <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Previsto líquido</th>
+                <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Recebido líquido</th>
+                <th className="px-6 py-4 text-right text-xs font-black text-slate-600 uppercase">Diferença</th>
                 <th className="px-6 py-4 text-center text-xs font-black text-slate-600 uppercase">Status</th>
                 <th className="px-6 py-4 text-center text-xs font-black text-slate-600 uppercase">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {filteredDeposits.map((deposit, idx) => (
-                <tr key={idx} className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-700">
-                  <td className="px-6 py-4 text-sm font-bold text-slate-900">{deposit.doctorName || deposit.doctor_name}</td>
-                  <td className="px-6 py-4 text-sm text-slate-600">{deposit.hospitalName || deposit.hospital_name}</td>
-                  <td className="px-6 py-4 text-sm text-slate-600">{formatMonth(deposit.mesCompetencia || deposit.mes_competencia)}</td>
-                  <td className="px-6 py-4 text-sm text-slate-600">{formatMonth(deposit.mesDeposito || deposit.mes_deposito)}</td>
-                  <td className="px-6 py-4 text-sm text-right font-bold text-slate-900">{formatQuantity(deposit.numPlantoes || deposit.num_plantoes)}</td>
-                  <td className="px-6 py-4 text-sm text-right font-bold text-blue-600">
-                    R$ {((deposit.valorLiquido ?? deposit.valor_liquido) || 0).toFixed(2)}
-                    {deposit.valor_pago ? (
-                      <div className="text-xs font-bold text-green-700">Recebido: R$ {deposit.valor_pago.toFixed(2)}</div>
-                    ) : null}
-                  </td>
-                  <td className="px-6 py-4 text-center">
-                    {deposit.status === 'Pago' ? (
-                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-green-100 text-green-700 text-xs font-bold">
-                        <CheckCircle size={14} /> Pago
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-yellow-100 text-yellow-700 text-xs font-bold">
-                        <XCircle size={14} /> Pendente
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-6 py-4 text-center">
-                    <div className="flex gap-2 justify-center flex-wrap">
-                      <Button
-                        size="sm"
-                        onClick={() => generateHolerite(deposit)}
-                        className="gap-2 bg-blue-600 hover:bg-blue-700"
-                      >
-                        <FileText size={14} />
-                        Holerite
-                      </Button>
-                      {deposit.status !== 'Pago' && (
-                        <label>
-                          <input
-                            type="file"
-                            accept="image/*,.pdf"
-                            className="hidden"
-                            onChange={(e) => {
-                              const file = e.target.files[0];
-                              if (file) handlePixUpload(deposit, file);
-                            }}
-                          />
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="gap-2"
-                            disabled={uploadingPix === deposit}
-                            asChild
-                          >
-                            <span>
-                              <Upload size={14} />
-                              {uploadingPix === deposit ? 'Enviando...' : 'PIX'}
-                            </span>
-                          </Button>
-                        </label>
-                      )}
-                      {deposit.comprovante_pix && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setComprovanteUrl(deposit.comprovante_pix);
-                            setComprovanteDeposit(deposit);
-                          }}
-                          className="gap-2"
-                        >
-                          Ver Comprovante
-                        </Button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
+              {filteredDeposits.map((deposit) => (
+                <DepositoLinha
+                  key={chaveDeposito(deposit)}
+                  deposito={deposit}
+                  conciliacao={conciliacoes[chaveDeposito(deposit)]}
+                  formatMonth={formatMonth}
+                  onHolerite={generateHolerite}
+                  onPixUpload={handlePixUpload}
+                  uploading={uploadingPix === deposit}
+                />
               ))}
               {filteredDeposits.length === 0 && (
                 <tr>
-                  <td colSpan="8" className="px-6 py-12 text-center text-slate-400">
+                  <td colSpan="10" className="px-6 py-12 text-center text-slate-400">
                     Nenhum depósito encontrado para os filtros selecionados
                   </td>
                 </tr>
@@ -429,6 +379,8 @@ Qualquer dúvida, estamos à disposição! 🙂`;
           </table>
         </div>
       </div>
+
+      <PixSemDeposito pagamentos={pixSemDeposito} formatMonth={formatMonth} />
 
       {holeritePdfUrl && selectedDeposit && (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-md p-6">
