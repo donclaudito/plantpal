@@ -5,6 +5,26 @@ const normalize = (value) =>
     .toUpperCase()
     .trim();
 
+export function tokensOf(value) {
+  return normalize(value).split(/[^A-Z0-9]+/).filter((token) => token.length > 2);
+}
+
+// Procura nomes de hospital dentro do texto do comprovante (pagador/recebedor),
+// palavra por palavra. Devolve os candidatos ordenados por número de palavras em
+// comum, para quem chama decidir se a correspondência é inequívoca.
+export function hospitalCandidates(hospitals, texto) {
+  const words = tokensOf(texto);
+  if (!words.length) return [];
+  return (hospitals || [])
+    .map((hospital) => {
+      const tokens = tokensOf(hospital.name);
+      const hits = tokens.filter((token) => words.includes(token)).length;
+      return { hospital, hits, cobertura: tokens.length ? hits / tokens.length : 0 };
+    })
+    .filter((item) => item.hits > 0)
+    .sort((a, b) => b.hits - a.hits || b.cobertura - a.cobertura);
+}
+
 export function bestMatchName(candidates, nameKey, haystack) {
   const text = normalize(haystack);
   if (!text) return null;

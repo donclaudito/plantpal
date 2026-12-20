@@ -3,7 +3,7 @@ import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import { Upload, Loader2, X, CheckCircle, AlertTriangle } from 'lucide-react';
 import PixReceiptReview from './PixReceiptReview';
-import { bestMatchName, monthFromDate, toIsoDate } from '@/lib/pixMatch';
+import { bestMatchName, hospitalCandidates, monthFromDate, toIsoDate } from '@/lib/pixMatch';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -12,6 +12,7 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
   const [error, setError] = useState(null);
   const [form, setForm] = useState(null);
   const [confirmReplace, setConfirmReplace] = useState(false);
+  const [confirmNew, setConfirmNew] = useState(false);
 
   const update = (patch) => setForm((prev) => ({ ...prev, ...patch }));
 
@@ -20,6 +21,7 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
     setError(null);
     setForm(null);
     setConfirmReplace(false);
+    setConfirmNew(false);
     try {
       const { file_url } = await base44.integrations.Core.UploadPublicFile({ file });
       const response = await base44.functions.invoke('extractPixReceipt', { file_url });
@@ -28,7 +30,10 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
       const dataPagamento = toIsoDate(extracted.data) || today();
       const haystack = [extracted.pagador, extracted.recebedor, extracted.descricao].filter(Boolean).join(' ');
       const doctor = bestMatchName(doctors, 'full_name', haystack);
-      const hospital = bestMatchName(hospitals, 'name', haystack);
+      const sugestoes = hospitalCandidates(hospitals, haystack);
+      const topo = sugestoes[0];
+      const ambiguo = topo ? sugestoes.filter((item) => item.hits === topo.hits).length > 1 : false;
+      const hospital = topo && !ambiguo ? topo.hospital : null;
 
       setForm({
         valor_pago: valor || '',
@@ -39,6 +44,7 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
         mes_deposito: monthFromDate(dataPagamento),
         pagador: extracted.pagador || '',
         recebedor: extracted.recebedor || '',
+        descricao: extracted.descricao || '',
         file_url,
       });
       if (!valor) setError('Valor não identificado no recibo. Informe manualmente para calcular a entrada.');
@@ -58,6 +64,17 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
 
   const alreadyRegistered = Boolean(matched && (matched.comprovante_pix || matched.status === 'Pago'));
 
+  const textoRecibo = form ? [form.pagador, form.recebedor, form.descricao].filter(Boolean).join(' ') : '';
+  const sugestoesHospital = form ? hospitalCandidates(hospitals, textoRecibo).map((item) => item.hospital) : [];
+
+  // Depósitos do mesmo médico e competência são apenas possibilidades: só o
+  // hospital confirma a correspondência, por isso nenhum é vinculado sozinho.
+  const candidatos = form && !matched && form.doctor_id && form.mes_competencia
+    ? depositsData.filter((deposit) =>
+        (deposit.doctorId || deposit.doctor_id) === form.doctor_id &&
+        (deposit.mesCompetencia || deposit.mes_competencia) === form.mes_competencia)
+    : [];
+
   const save = async () => {
     if (!form) return;
     if (!(Number(form.valor_pago) > 0)) {
@@ -70,6 +87,10 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
     }
     if (alreadyRegistered && !confirmReplace) {
       setError('Este depósito já está registrado. Marque a confirmação para substituir os dados.');
+      return;
+    }
+    if (!matched && !confirmNew) {
+      setError('Confirme a criação de um novo registro antes de salvar.');
       return;
     }
 
@@ -151,6 +172,9 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
             hospitals={hospitals}
             competencias={competencias}
             matched={matched}
+            candidatos={candidatos}
+            sugestoes={sugestoesHospital}
+            textoRecibo={textoRecibo}
             formatMonth={formatMonth}
           />
 
@@ -158,6 +182,13 @@ export default function PixReceiptImport({ doctors, hospitals, competencias, dep
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <input type="checkbox" checked={confirmReplace} onChange={(e) => setConfirmReplace(e.target.checked)} />
               Confirmo substituir o registro de depósito existente
+            </label>
+          )}
+
+          {!matched && (
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={confirmNew} onChange={(e) => setConfirmNew(e.target.checked)} />
+              Confirmo criar um novo registro de depósito com este comprovante
             </label>
           )}
 
