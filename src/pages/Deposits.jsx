@@ -1,10 +1,10 @@
 import React, { useState, useMemo } from 'react';
 import { base44 } from '@/api/base44Client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Upload, MessageSquare } from 'lucide-react';
+import { Upload, MessageSquare, RefreshCw, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
+import FiltroSelect from '@/components/deposits/FiltroSelect';
 import jsPDF from 'jspdf';
 import { formatQuantity } from '@/lib/quantity';
 import PixReceiptImport from '@/components/deposits/PixReceiptImport';
@@ -28,11 +28,17 @@ export default function Deposits() {
   const currentMonth = currentDate.getMonth();
   const currentYear = currentDate.getFullYear();
 
-  const [filterDoctor, setFilterDoctor] = useState(MEDICO_PADRAO);
-  const [filterHospital, setFilterHospital] = useState('all');
-  const [filterCompetencia, setFilterCompetencia] = useState(`${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`);
-  const [filterDeposito, setFilterDeposito] = useState('all');
-  const [filterStatus, setFilterStatus] = useState('all');
+  const [filtros, setFiltros] = useState(() => ({
+    doctor: MEDICO_PADRAO,
+    hospital: 'all',
+    competencia: `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`,
+    deposito: 'all',
+    status: 'all',
+  }));
+  const [filtrosAplicados, setFiltrosAplicados] = useState(filtros);
+
+  const setFiltro = (campo, valor) => setFiltros((atual) => ({ ...atual, [campo]: valor }));
+
   const [selectedDeposit, setSelectedDeposit] = useState(null);
   const [holeritePdfUrl, setHoleritePdfUrl] = useState(null);
   const [showAdminPrompt, setShowAdminPrompt] = useState(false);
@@ -47,10 +53,11 @@ export default function Deposits() {
     queryFn: () => base44.auth.me(),
   });
 
-  const { data: financialData, isPending: loadingFinance, error: financeError, refetch: reloadFinance } = useQuery({
-    queryKey: ['finance', 'deposits', user?.email, filterDoctor, filterHospital],
-    queryFn: async () => (await base44.functions.invoke('getShiftFinance', { allMonths: true, doctor: filterDoctor, hospital: filterHospital })).data,
+  const { data: financialData, isPending: loadingFinance, isFetching, error: financeError, refetch: reloadFinance } = useQuery({
+    queryKey: ['finance', 'deposits', user?.email, filtrosAplicados.doctor, filtrosAplicados.hospital],
+    queryFn: async () => (await base44.functions.invoke('getShiftFinance', { allMonths: true, doctor: filtrosAplicados.doctor, hospital: filtrosAplicados.hospital })).data,
     enabled: !!user,
+    placeholderData: (anterior) => anterior,
   });
 
   const { data: doctors = [] } = useQuery({
@@ -77,12 +84,18 @@ export default function Deposits() {
     enabled: !!user,
   });
 
+  // Aplica todos os filtros de uma vez, sem recarregar a página nem perder as escolhas.
+  const aplicarFiltros = () => {
+    setFiltrosAplicados(filtros);
+    reloadFinance();
+  };
+
   const depositsData = useMemo(() => (financialData?.deposits || []).map(calc => {
     const saved = savedDeposits.find(s => s.doctor_id === calc.doctorId && s.hospital_id === calc.hospitalId && s.mes_competencia === calc.mesCompetencia);
     return saved ? { ...calc, ...saved, isSaved: true } : { ...calc, isSaved: false };
   }), [financialData, savedDeposits]);
 
-  const filteredDeposits = depositsData.filter(d => (filterCompetencia === 'all' || d.mesCompetencia === filterCompetencia) && (filterDeposito === 'all' || d.mesDeposito === filterDeposito));
+  const filteredDeposits = depositsData.filter(d => (filtrosAplicados.competencia === 'all' || d.mesCompetencia === filtrosAplicados.competencia) && (filtrosAplicados.deposito === 'all' || d.mesDeposito === filtrosAplicados.deposito));
 
   const registrarPagamentoPix = async (payload) => {
     await base44.entities.PagamentoPix.create(payload);
@@ -223,11 +236,11 @@ Qualquer dúvida, estamos à disposição! 🙂`;
   }, [filteredDeposits, pagamentos]);
 
   const depositsVisiveis = useMemo(
-    () => filteredDeposits.filter((deposito) => filterStatus === 'all' || conciliacoes[chaveDeposito(deposito)]?.status === filterStatus),
-    [filteredDeposits, conciliacoes, filterStatus]
+    () => filteredDeposits.filter((deposito) => filtrosAplicados.status === 'all' || conciliacoes[chaveDeposito(deposito)]?.status === filtrosAplicados.status),
+    [filteredDeposits, conciliacoes, filtrosAplicados.status]
   );
 
-  const rotuloStatus = FILTROS_STATUS.find((item) => item.valor === filterStatus)?.rotulo || '';
+  const rotuloStatus = FILTROS_STATUS.find((item) => item.valor === filtrosAplicados.status)?.rotulo || '';
 
   const pixSemDeposito = useMemo(
     () => pagamentosSemDeposito(pagamentos, filteredDeposits),
@@ -239,7 +252,8 @@ Qualquer dúvida, estamos à disposição! 🙂`;
   const availableDepositos = useMemo(() => {
     const depositos = new Set();
     depositsData.forEach(d => {
-      depositos.add(d.mesDeposito || d.mes_deposito);
+      const mes = d.mesDeposito || d.mes_deposito;
+      if (mes) depositos.add(mes);
     });
     return Array.from(depositos).sort().reverse();
   }, [depositsData]);
@@ -255,9 +269,7 @@ Qualquer dúvida, estamos à disposição! 🙂`;
     return `${monthNames[parseInt(month) - 1]} ${year}`;
   };
 
-  if (financeError) return <div className="p-6 space-y-3"><p role="alert" className="text-destructive">Não foi possível carregar os valores: {financeError.message}</p><Button onClick={() => reloadFinance()}>Tentar novamente</Button></div>;
-
-  if (!user || loadingFinance) {
+  if (!user || (loadingFinance && !financialData)) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center">
@@ -291,82 +303,64 @@ Qualquer dúvida, estamos à disposição! 🙂`;
         />
       )}
 
+      {financeError && (
+        <div role="alert" className="bg-red-50 border border-red-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-bold text-red-700">Não foi possível carregar os valores: {financeError.message}</p>
+          <Button variant="outline" onClick={() => reloadFinance()}>Tentar novamente</Button>
+        </div>
+      )}
+
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-md">
-        <h2 className="text-lg font-black text-slate-900 mb-4">Filtros</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h2 className="text-lg font-black text-slate-900">Filtros</h2>
+          <div className="flex items-center gap-3">
+            {isFetching && (
+              <span className="flex items-center gap-2 text-xs font-bold text-slate-500">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                A atualizar...
+              </span>
+            )}
+            <Button onClick={aplicarFiltros} className="gap-2">
+              <RefreshCw className="w-4 h-4" />
+              Atualizar
+            </Button>
+          </div>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-          <div>
-            <label className="block text-xs font-black text-slate-600 uppercase mb-2">Médico</label>
-            <Select value={filterDoctor} onValueChange={setFilterDoctor}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos</SelectItem>
-                {doctors.map(d => (
-                  <SelectItem key={d.id} value={d.id}>{d.full_name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <FiltroSelect
+            label="Médico"
+            value={filtros.doctor}
+            onChange={(valor) => setFiltro('doctor', valor)}
+            options={[{ valor: 'all', rotulo: 'Todos' }, ...doctors.map(d => ({ valor: d.id, rotulo: d.full_name }))]}
+          />
 
-          <div>
-            <label className="block text-xs font-black text-slate-600 uppercase mb-2">Hospital</label>
-            <Select value={filterHospital} onValueChange={setFilterHospital}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos</SelectItem>
-                {hospitals.map(h => (
-                  <SelectItem key={h.id} value={h.id}>{h.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <FiltroSelect
+            label="Hospital"
+            value={filtros.hospital}
+            onChange={(valor) => setFiltro('hospital', valor)}
+            options={[{ valor: 'all', rotulo: 'Todos' }, ...hospitals.map(h => ({ valor: h.id, rotulo: h.name }))]}
+          />
 
-          <div>
-            <label className="block text-xs font-black text-slate-600 uppercase mb-2">Mês de Competência</label>
-            <Select value={filterCompetencia} onValueChange={setFilterCompetencia}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos</SelectItem>
-                {availableCompetencias.map(comp => (
-                  <SelectItem key={comp} value={comp}>{formatMonth(comp)}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <FiltroSelect
+            label="Mês de Competência"
+            value={filtros.competencia}
+            onChange={(valor) => setFiltro('competencia', valor)}
+            options={[{ valor: 'all', rotulo: 'Todos' }, ...availableCompetencias.filter(Boolean).map(comp => ({ valor: comp, rotulo: formatMonth(comp) }))]}
+          />
 
-          <div>
-            <label className="block text-xs font-black text-slate-600 uppercase mb-2">Mês de Depósito</label>
-            <Select value={filterDeposito} onValueChange={setFilterDeposito}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos</SelectItem>
-                {availableDepositos.map(dep => (
-                  <SelectItem key={dep} value={dep}>{formatMonth(dep)}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <FiltroSelect
+            label="Mês de Depósito"
+            value={filtros.deposito}
+            onChange={(valor) => setFiltro('deposito', valor)}
+            options={[{ valor: 'all', rotulo: 'Todos' }, ...availableDepositos.map(dep => ({ valor: dep, rotulo: formatMonth(dep) }))]}
+          />
 
-          <div>
-            <label className="block text-xs font-black text-slate-600 uppercase mb-2">Status</label>
-            <Select value={filterStatus} onValueChange={setFilterStatus}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {FILTROS_STATUS.map(item => (
-                  <SelectItem key={item.valor} value={item.valor}>{item.rotulo}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <FiltroSelect
+            label="Status"
+            value={filtros.status}
+            onChange={(valor) => setFiltro('status', valor)}
+            options={FILTROS_STATUS.map(item => ({ valor: item.valor, rotulo: item.rotulo }))}
+          />
         </div>
       </div>
 
@@ -402,7 +396,7 @@ Qualquer dúvida, estamos à disposição! 🙂`;
               {depositsVisiveis.length === 0 && (
                 <tr>
                   <td colSpan="10" className="px-6 py-12 text-center text-slate-500">
-                    {filterStatus === 'all'
+                    {filtrosAplicados.status === 'all'
                       ? 'Nenhum depósito encontrado para os filtros selecionados'
                       : `Nenhum depósito com status “${rotuloStatus}” para os filtros selecionados`}
                   </td>
