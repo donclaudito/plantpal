@@ -148,8 +148,10 @@ const lerParte = (parte, tipoLinha) => {
     if (marca === 'M') { shift_type = '6H MANHÃ'; base = 'DIURNO'; prioridade = 2; }
     else if (marca === 'T') { shift_type = '6H TARDE'; base = 'DIURNO'; prioridade = 2; }
   } else if (aceitaDuracao && horas === 12) {
+    // 12h escritas na própria célula valem o dia inteiro: ganham à indicação de 6h
+    // que a mesma pessoa possa ter na linha dos plantões de 6 horas.
     period = '12h';
-    prioridade = 1;
+    prioridade = 3;
   }
 
   return { nome, shift_type, period, base, prioridade };
@@ -240,7 +242,8 @@ function extrairPlantoes(linhas) {
   }
 
   // Um registo por dia, profissional e turno do dia. Quando a mesma pessoa aparece
-  // em mais de uma linha, ganha a indicação mais explícita (6H M / 6H T / 12h).
+  // em mais de uma linha, ganha a indicação mais explícita: 12h na célula, depois
+  // 6H M / 6H T e por fim o turno sem horas.
   const porChave = new Map();
   for (const plantao of encontrados) {
     const chave = `${plantao.date}|${normalizeName(plantao.nome)}|${plantao.base}`;
