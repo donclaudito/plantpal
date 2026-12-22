@@ -233,7 +233,10 @@ function extrairPlantoes(linhas) {
           shift_type: parte.shift_type,
           period: parte.period,
           base: parte.base,
-          prioridade: parte.prioridade,
+          // A linha que declara o turno de 12h (dia ou noite) é a que diz a duração
+          // do plantão; a linha dos plantões de 6h só indica a presença e não a
+          // encurta. Por isso os nomes lidos nessa linha pesam mais.
+          prioridade: parte.prioridade + (tipo.period === '12h' ? 2 : 0),
           nome: parte.nome,
           notes: `Escala Google: ${rotulo}`,
         });
@@ -242,8 +245,8 @@ function extrairPlantoes(linhas) {
   }
 
   // Um registo por dia, profissional e turno do dia. Quando a mesma pessoa aparece
-  // em mais de uma linha, ganha a indicação mais explícita: 12h na célula, depois
-  // 6H M / 6H T e por fim o turno sem horas.
+  // em mais de uma linha, ganha a linha do turno de 12h, e dentro dela a indicação
+  // mais explícita: 12h na célula, depois 6H M / 6H T e por fim o nome sem horas.
   const porChave = new Map();
   for (const plantao of encontrados) {
     const chave = `${plantao.date}|${normalizeName(plantao.nome)}|${plantao.base}`;
