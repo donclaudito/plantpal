@@ -83,27 +83,31 @@ export default function Layout({ children, currentPageName }) {
     <div className="min-h-screen bg-gray-50 dark:bg-slate-900">
       <header className="bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700 sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center gap-6">
-              <Link to={createPageUrl('Home')} className="text-xl font-bold text-blue-600">
+          <div className="flex justify-between items-center h-14 sm:h-16 gap-2">
+            <div className="flex items-center gap-2 sm:gap-6 min-w-0">
+              <Link to={createPageUrl('Home')} className="text-base sm:text-xl font-bold text-blue-600 whitespace-nowrap">
                 REFUA CATAN
               </Link>
               {user && user.role === 'admin' && currentPageName !== 'Home' && (
                 <Link to={createPageUrl('Home')}>
-                  <Button variant="ghost" size="sm" className="gap-2">
+                  <Button variant="ghost" size="sm" className="gap-2 px-2 sm:px-3">
                     <Home className="w-4 h-4" />
-                    Início
+                    <span className="hidden sm:inline">Início</span>
                   </Button>
                 </Link>
               )}
 
             </div>
-            <div className="flex items-center gap-4">
-              {user && <span className="text-sm text-gray-600 dark:text-slate-300">{user.email}</span>}
+            <div className="flex items-center gap-1 sm:gap-4 shrink-0">
+              {user && (
+                <span className="hidden md:inline text-sm text-gray-600 dark:text-slate-300 truncate max-w-[180px]">
+                  {user.email}
+                </span>
+              )}
               <ThemeToggle />
-              <Button variant="ghost" size="sm" onClick={handleLogout} className="gap-2">
+              <Button variant="ghost" size="sm" onClick={handleLogout} className="gap-2 px-2 sm:px-3">
                 <LogOut className="w-4 h-4" />
-                Sair
+                <span className="hidden sm:inline">Sair</span>
               </Button>
             </div>
           </div>

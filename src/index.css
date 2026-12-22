@@ -87,6 +87,24 @@
   }
 }
 
+/* Conforto no celular: sem rolagem lateral na página e campos com 16px, para o
+   iOS não ampliar o ecrã ao tocar num filtro ou formulário. */
+@media (max-width: 640px) {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 /* Modo noturno global: as páginas usam superfícies claras fixas (branco e
    cinzas). Estas regras dão a todas o mesmo tom escuro da página de Finanças,
    sem ter de repetir classes escuras em cada ficheiro. */
