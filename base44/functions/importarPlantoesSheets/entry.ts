@@ -119,7 +119,11 @@ const lerParte = (parte, tipoLinha) => {
   const horas = achado ? Number(achado[1]) : null;
   const marca = achado && achado[2] ? achado[2][0].toUpperCase() : '';
 
+  // O que vem entre parênteses ("LAVOISIER (OSMAR)") é quem foi substituído: o
+  // turno fica com o nome de fora. Um pedaço só com ")" não é plantão nenhum.
   const nome = texto
+    .replace(/\([^)]*\)?/g, ' ')
+    .replace(/[()]/g, ' ')
     .replace(MARCA_HORAS, ' ')
     .replace(/[0-9]/g, ' ')
     .replace(/[|+,;&]/g, ' ')
@@ -127,7 +131,7 @@ const lerParte = (parte, tipoLinha) => {
     .replace(/\s+/g, ' ')
     .trim();
 
-  if (!nome) return null;
+  if (!nome || !/[A-Za-zÀ-ÿ]/.test(nome)) return null;
   const chave = normalizeName(nome);
   if (IGNORAR.some((termo) => chave.includes(termo))) return null;
 
